@@ -1,5 +1,6 @@
 """Exercise the disabled-by-default CTR lap quarantine without a database."""
 
+import json
 import math
 from pathlib import Path
 import struct
@@ -209,6 +210,28 @@ class LapUploadTests(unittest.TestCase):
         retry = self.post()
         self.assertEqual(retry.status_code, 200)
         self.assertTrue((self.directory / retry.json["receipt"]).is_file())
+
+    def test_retry_refuses_a_damaged_receipt_body(self):
+        receipt = self.post().json["receipt"]
+        record = self.directory / receipt
+        record.write_bytes(record.read_bytes()[:-1])
+        self.assertEqual(self.post().status_code, 503)
+        with self.signed_in("100"):
+            self.assertEqual(self.client.get(f"{PATH}/review/{receipt}").status_code, 503)
+
+    def test_corrupt_driver_cannot_break_review_rendering(self):
+        healthy = self.post().json["receipt"]
+        receipt = self.post(submission(900)).json["receipt"]
+        record = self.directory / receipt
+        header, body = record.read_bytes().split(b"\n", 1)
+        row = json.loads(header)
+        row["driver"] = "\ud800"
+        record.write_bytes(json.dumps(row).encode("ascii") + b"\n" + body)
+        with self.signed_in("100"):
+            review = self.client.get(PATH + "/review")
+            self.assertEqual(review.status_code, 200)
+            self.assertIn(healthy.encode(), review.data)
+            self.assertIn(b"1 queue records need maintenance", review.data)
 
 
 if __name__ == "__main__":

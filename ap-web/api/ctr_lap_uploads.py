@@ -139,7 +139,7 @@ def review():
 @_reviewer_only
 def review_item(identifier):
     try:
-        body = _spool().read(identifier, MAX_BODY)
+        body = _spool().read(identifier)
         if body is None:
             return jsonify(code="unknown_receipt"), 404
         laps = decode_submission(body)

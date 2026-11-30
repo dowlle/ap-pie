@@ -11,19 +11,22 @@ import tempfile
 import time
 import uuid
 
+from ctr_lap_format import MAX_BODY
+
 
 RETENTION_SECONDS = 30 * 86400
 MAX_PENDING = 100
 RECEIPT_ID = re.compile(r"[0-9a-f]{32}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 PUBLIC_FILES = Path(__file__).parent / "frontend" / "dist"
+DRIVER_NAME = re.compile(r"[ -~]{1,24}")
 
 
 class SpoolUnavailable(OSError):
     pass
 
 
-def _hex(value, pattern):
+def _matches(value, pattern):
     return isinstance(value, str) and pattern.fullmatch(value)
 
 
@@ -34,10 +37,11 @@ def _read_receipt(stream, name):
     if (
         row.get("id") != name or type(row.get("received_at")) is not int
         or type(row.get("revision")) is not int or not 0 < row["revision"] <= 0xFFFFFFFF
-        or not _hex(row.get("track_uuid"), RECEIPT_ID) or not isinstance(row.get("driver"), str)
+        or not _matches(row.get("track_uuid"), RECEIPT_ID) or not _matches(row.get("driver"), DRIVER_NAME)
+        or row["driver"] != row["driver"].strip()
         or not isinstance(row.get("payloads"), list) or not 3 <= len(row["payloads"]) <= 7
-        or not all(_hex(value, DIGEST) for value in row["payloads"])
-        or not all(_hex(row.get(field), DIGEST) for field in ("body_sha256", "network", "uploader"))
+        or not all(_matches(value, DIGEST) for value in row["payloads"])
+        or not all(_matches(row.get(field), DIGEST) for field in ("body_sha256", "network", "uploader"))
     ):
         raise ValueError("Invalid receipt")
     return row
@@ -77,6 +81,14 @@ class LapSpool:
             os.fsync(fd)
         finally:
             os.close(fd)
+
+    def _checked_body(self, receipt):
+        with (self.directory / receipt["id"]).open("rb") as stream:
+            stored = _read_receipt(stream, receipt["id"])
+            body = stream.read(MAX_BODY + 1)
+        if stored != receipt or len(body) > MAX_BODY or hashlib.sha256(body).hexdigest() != receipt["body_sha256"]:
+            raise SpoolUnavailable("Quarantine record failed its checksum")
+        return body
 
     def receipts(self, now):
         """Return current records, unreadable records, and the total on disk."""
@@ -138,6 +150,7 @@ class LapSpool:
             related = [record for record in records if (record["track_uuid"], record["revision"]) == identity]
             for record in related:
                 if record["uploader"] == uploader and record["payloads"] == payloads:
+                    self._checked_body(record)
                     self._sync_directory()
                     return "already_queued", record["id"]
             if (sum(record["network"] in addresses and now - record["received_at"] < 3600 for record in records) >= 12
@@ -170,16 +183,12 @@ class LapSpool:
                     pending.unlink(missing_ok=True)
             return "queued", receipt["id"]
 
-    def read(self, identifier, max_body):
+    def read(self, identifier):
         if not RECEIPT_ID.fullmatch(identifier):
             return None
         with self.locked():
             records, _, _ = self.receipts(int(time.time()))
-            if not any(record["id"] == identifier for record in records):
-                return None
-            with (self.directory / identifier).open("rb") as stream:
-                receipt = _read_receipt(stream, identifier)
-                body = stream.read(max_body + 1)
-            if hashlib.sha256(body).hexdigest() != receipt["body_sha256"]:
-                raise SpoolUnavailable("Quarantine record failed its checksum")
-            return body
+            for record in records:
+                if record["id"] == identifier:
+                    return self._checked_body(record)
+            return None
