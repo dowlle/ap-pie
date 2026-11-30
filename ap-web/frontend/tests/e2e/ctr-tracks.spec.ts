@@ -11,7 +11,10 @@ test.describe("CTR custom tracks without JavaScript", () => {
 
     const copper = page.getByRole("link", { name: "Copper Cove", exact: true });
     await expect(copper).toBeVisible();
-    await expect(page.getByText("Newest version 1.10.0")).toBeVisible();
+    const copperCard = page.locator(".track-card", { has: copper });
+    await expect(copperCard.locator("dt", { hasText: "Newest version" })).toBeVisible();
+    await expect(copperCard.getByText("1.10.0", { exact: true })).toBeVisible();
+    await expect(copperCard.getByRole("link", { name: "View details for Copper Cove" })).toHaveAttribute("href", "/ctr/tracks/copper-cove");
     await page.getByText("1 patch slot without a matching track version").click();
     await expect(page.getByText("Slot 8", { exact: true })).toBeVisible();
 
@@ -25,6 +28,20 @@ test.describe("CTR custom tracks without JavaScript", () => {
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(copper).toBeVisible();
     await expect(page.getByRole("link", { name: "Quartz Quarry" })).toHaveCount(0);
+    await expect(page.getByText("1 track found")).toBeVisible();
+    await page.getByRole("link", { name: /Source: xdelta patch/ }).click();
+    await expect(page).toHaveURL(/q=TRACKSMITH/);
+    await expect(page.getByLabel("Source")).toHaveValue("");
+  });
+
+  test("keeps the catalogue wide on desktop and inside the viewport on phones", async ({ page }) => {
+    for (const width of [2520, 1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/ctr/tracks?q=tracksmith&mode=arcade&source=xdelta");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const box = await page.locator(".track-grid").boundingBox();
+      expect(box!.width).toBeGreaterThan(Math.min(width, 1504) - 80);
+    }
   });
 
   test("shows credits, modes and publication pages per version at 390 px", async ({ page }) => {
@@ -32,7 +49,7 @@ test.describe("CTR custom tracks without JavaScript", () => {
     await page.goto("/ctr/tracks");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("CTR custom tracks");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-    await page.getByRole("link", { name: "Copper Cove" }).click();
+    await page.getByRole("link", { name: "Copper Cove", exact: true }).click();
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Copper Cove");
     await expect(page.getByText("Tracksmith (track)")).toBeVisible();

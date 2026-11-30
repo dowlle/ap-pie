@@ -1,34 +1,34 @@
 {% extends "ctr/tracks-base.html" %}
 {% from "ctr/tracks-base.html" import mode_badges, box_coverage, box_coverage_note with context %}
 {% block track_content %}
-  <a href="/ctr/tracks">All custom tracks</a>
+  <a class="track-back" href="/ctr/tracks">All custom tracks</a>
   {% if unavailable %}
     <h1>CTR custom tracks</h1>
     <p class="notice notice-warning">The track registry is temporarily unavailable. Try again later.</p>
   {% else %}
-    <header class="track-heading">
+    <header class="track-hero">
       <h1>{{ track.display_title }}</h1>
-      {% if track.saphi_url %}<p><a href="{{ track.saphi_url }}">Track page on Project Saphi</a></p>{% endif %}
-      {% if track.state == "source-unavailable" %}<p>The registry marks this track’s source as unavailable.</p>{% endif %}
+      {% if track.saphi_url %}<p class="track-aside"><a href="{{ track.saphi_url }}">Track page on Project Saphi</a></p>{% endif %}
+      {% if track.state == "source-unavailable" %}<p class="track-aside">The registry marks this track’s source as unavailable.</p>{% endif %}
       {{ box_coverage_note(registry_commit) }}
     </header>
     {% if track.credits %}
-      <h2>Credits</h2>
+      <h2 class="track-section-title">Credits</h2>
       <ul class="track-credits">
-        {% for credit in track.credits %}<li>{{ credit.name }} ({{ credit.role }})</li>{% endfor %}
+        {% for credit in track.credits %}<li>{{ credit.name }} <span>({{ credit.role }})</span></li>{% endfor %}
       </ul>
     {% endif %}
-    <h2>Versions</h2>
-    {% if not track.revisions %}<p>No versions recorded.</p>{% endif %}
+    <h2 class="track-section-title">Versions</h2>
+    {% if not track.revisions %}<p class="track-empty">No versions recorded.</p>{% endif %}
     <div class="track-versions">
       {% for rev in track.revisions %}
-        <section class="track-card surface">
+        <section class="track-card">
           <h3>{{ rev.revision }}</h3>
           {{ mode_badges(rev.modes) }}
           {% if rev.custom_ap_boxes %}
-            <p>{{ box_coverage(rev.custom_ap_boxes) }}</p>
+            <p class="track-box-note">{{ box_coverage(rev.custom_ap_boxes) }}</p>
           {% else %}
-            <p>No custom AP box placements documented.</p>
+            <p class="track-unmeasured">No custom AP box placements documented.</p>
           {% endif %}
           {% if rev.sources %}
             <ul class="track-sources" aria-label="Sources">
@@ -43,7 +43,7 @@
               {% endfor %}
             </ul>
           {% else %}
-            <p>No source recorded for this version.</p>
+            <p class="track-unmeasured">No source recorded for this version.</p>
           {% endif %}
         </section>
       {% endfor %}

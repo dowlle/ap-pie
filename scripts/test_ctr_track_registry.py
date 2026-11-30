@@ -77,6 +77,43 @@ class TrackRegistryTests(unittest.TestCase):
         patch_source = self.catalog()["tracks"][0]["revisions"][2]["sources"][0]
         self.assertIsNone(patch_source["url"])
 
+    def test_catalogue_renders_cards_filters_and_unmatched_list(self):
+        cache = RegistryCache(load=lambda: self.catalog())
+        app = Flask(__name__)
+        app.register_blueprint(bp)
+        client = app.test_client()
+        total = len(self.catalog()["tracks"])
+        with patch("api.ctr.registry_cache", cache):
+            page = client.get("/ctr/tracks").get_data(as_text=True)
+            self.assertIn(f"{total} tracks found", page)
+            self.assertIn("track-page", page)
+            self.assertIn("<dt>Newest version</dt><dd>1.10.0</dd>", page)
+            self.assertIn("<dt>Versions</dt><dd>3</dd>", page)
+            self.assertIn('href="https://www.projectsaphi.com/tracks/121"', page)
+            self.assertIn("1 patch slot without a matching track version", page)
+            self.assertNotIn("Active filters", page)
+            # Mode and source must match the same revision: arcade lives only in the patch revision.
+            both = client.get("/ctr/tracks?q=tracksmith&mode=arcade&source=saphi").get_data(as_text=True)
+            self.assertIn("0 tracks found", both)
+            self.assertIn("No tracks match these filters.", both)
+            patch_only = client.get("/ctr/tracks?q=tracksmith&mode=arcade&source=xdelta").get_data(as_text=True)
+            self.assertIn("1 track found", patch_only)
+            self.assertIn("Copper Cove", patch_only)
+            self.assertNotIn("Quartz Quarry", patch_only)
+            self.assertIn("Active filters", patch_only)
+            self.assertIn('href="/ctr/tracks?q=tracksmith&amp;source=xdelta"', patch_only)
+            self.assertIn('href="/ctr/tracks?q=tracksmith&amp;mode=arcade"', patch_only)
+            self.assertNotIn("without a matching track version", patch_only)
+            boxes = client.get("/ctr/tracks?custom_ap_boxes=1").get_data(as_text=True)
+            self.assertIn("Custom AP boxes: documented", boxes)
+            self.assertIn("Versions with custom AP boxes", boxes)
+            self.assertIn("Custom AP boxes</span>", boxes)
+            junk = client.get("/ctr/tracks?mode=nope&source=nope").get_data(as_text=True)
+            self.assertIn(f"{total} tracks found", junk)
+            detail = client.get("/ctr/tracks/copper-cove").get_data(as_text=True)
+            self.assertIn("track-versions", detail)
+            self.assertIn("CopperPack.xdelta · Slot 7", detail)
+
     @patch("ctr_track_registry._fetch_json")
     def test_fetches_both_files_at_the_same_commit(self, fetch):
         fetch.side_effect = [{"object": {"sha": self.commit}}, self.registry, self.sources]
