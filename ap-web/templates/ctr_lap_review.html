@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CTR lap quarantine</title></head>
+<body>
+<main>
+<h1>CTR lap quarantine</h1>
+<p>Track identity and driveability await verification.</p>
+{% if records is not none %}
+  <ul>
+  {% for record in records %}
+    <li><a href="{{ url_for('ctr_lap_uploads.review_item', identifier=record.id) }}">{{ record.driver }}</a>
+        · {{ record.payloads|length }} laps · {{ record.track_uuid }} / {{ record.revision }}</li>
+  {% else %}
+    <li>No laps waiting for review.</li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <a href="{{ url_for('ctr_lap_uploads.review') }}">Back to the queue</a>
+  <p>{{ laps[0].driver }} · {{ laps[0].track_uuid }} / {{ laps[0].revision }}</p>
+  {% for lap in laps %}
+    <figure>
+      <svg viewBox="{{ lap.view_box }}" width="300" height="230" role="img" aria-label="Lap line from above">
+        <polyline points="{{ lap.polyline }}" fill="none" stroke="#a5272d" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        <circle cx="{{ lap.points[0][0] }}" cy="{{ lap.points[0][1] }}" r="35" fill="#264b89"/>
+      </svg>
+      <figcaption>{{ lap.frames }} frames · {{ lap.mask_fires }} masks · {{ lap.turbo_fires }} turbos{% if lap.shortcut == 2 %} · shortcut status unknown{% endif %}</figcaption>
+    </figure>
+  {% endfor %}
+{% endif %}
+</main>
+</body>
+</html>

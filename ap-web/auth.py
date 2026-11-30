@@ -296,6 +296,8 @@ def apply_auth_to_app(app):
 
     @app.before_request
     def check_auth():
+        if request.endpoint == "ctr_lap_uploads.receive" and request.method == "POST":
+            return None
         # If OAuth not configured, skip auth entirely
         if not _auth_configured():
             return None
@@ -363,6 +365,10 @@ def apply_auth_to_app(app):
             }), 401
 
         g.user = user
+
+        # The quarantine view checks its own owner and named-reviewer allowlist.
+        if request.blueprint == "ctr_lap_uploads":
+            return None
 
         # Audit-2026-05-04 #3: enforce is_admin in the middleware itself for
         # /api/admin/* paths, on top of the per-route @requires_admin

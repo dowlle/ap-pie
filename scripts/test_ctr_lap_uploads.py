@@ -1,0 +1,168 @@
+"""Exercise the disabled-by-default CTR lap quarantine without a database."""
+
+import math
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from flask import Flask
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ap-web"))
+
+import config
+from api.ctr_lap_uploads import MEDIA_TYPE, PATH, bp
+from auth import apply_auth_to_app
+from ctr_lap_format import MAX_BODY, _fnv64
+
+
+def recording(radius, revision=1, name=b"Test Driver", dirty=False, unsafe=False):
+    count = 40
+    node_offset, stamps_offset = 160, 160 + 40 * 20
+    wire = bytearray(stamps_offset + count * 4 + 8)
+    struct.pack_into("<4sHHI", wire, 0, b"NAV2", 3, 128, len(wire))
+    wire[16:25] = b"v0.3-test"
+    wire[48:48 + len(name)] = name
+    struct.pack_into("<BBBxI", wire, 84, 0, 1, 20, 1)
+    wire[96] = 1
+    wire[100] = 1
+    struct.pack_into("<I", wire, 116, revision)
+    struct.pack_into("<IIIIIBBB", wire, 128, count, 400, 400, node_offset, stamps_offset, not dirty, 2, 0)
+    for index in range(count):
+        angle = 2 * math.pi * index / count
+        at = node_offset + index * 20
+        struct.pack_into("<hhh", wire, at, round(radius * math.cos(angle)), 0, round(radius * math.sin(angle)))
+        struct.pack_into("<HHB", wire, at + 14, 0x4000 if unsafe else 0, 0x7FFF, index // 10)
+        struct.pack_into("<I", wire, stamps_offset + index * 4, index * 10)
+    struct.pack_into("<Q", wire, len(wire) - 8, _fnv64(wire[:-8]))
+    return wire
+
+
+def envelope(*laps):
+    return b"CTL1" + bytes((len(laps), 0, 0, 0)) + b"".join(struct.pack("<I", len(lap)) + lap for lap in laps)
+
+
+def submission(radius=800, count=3, **kwargs):
+    return envelope(*(recording(radius + i * 5, **kwargs) for i in range(count)))
+
+
+class LapUploadTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.directory = Path(directory)
+        self.enterContext(patch.multiple(
+            config, CTR_LAP_SPOOL=directory, CTR_LAP_HMAC_KEY="1" * 64,
+            CTR_LAP_REVIEWERS=frozenset({"200"}), OWNER_DISCORD_ID="100",
+            DISCORD_CLIENT_ID="test", DISCORD_CLIENT_SECRET="test",
+        ))
+        self.enterContext(patch.dict(config.FEATURES, ctr_lap_uploads=True))
+        app = Flask("lap-tests", template_folder=str(Path(__file__).resolve().parents[1] / "ap-web" / "templates"))
+        app.config.update(TESTING=True, SECRET_KEY="test only")
+        apply_auth_to_app(app)
+        app.register_blueprint(bp)
+        self.client = app.test_client()
+
+    def post(self, body=None, key="a" * 64, consent="1", **kwargs):
+        return self.client.post(
+            PATH, data=submission() if body is None else body,
+            headers={"Authorization": f"Bearer {key}", "X-CTR-Lap-Consent": consent},
+            content_type=MEDIA_TYPE, **kwargs,
+        )
+
+    def signed_in(self, discord_id):
+        with self.client.session_transaction() as session:
+            session["user_id"] = 1
+        return patch("db.get_user", return_value={"discord_id": discord_id, "is_admin": False})
+
+    def test_disabled_feature(self):
+        with patch.dict(config.FEATURES, ctr_lap_uploads=False):
+            self.assertEqual(self.post().status_code, 404)
+
+    def test_queues_once_and_keeps_credentials_private(self):
+        first = self.post()
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.headers["Cache-Control"], "no-store")
+        second = self.post()
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.json["receipt"], second.json["receipt"])
+        record = self.directory / first.json["receipt"]
+        self.assertEqual(record.stat().st_mode & 0o777, 0o600)
+        data = record.read_bytes()
+        self.assertNotIn(b"a" * 64, data)
+        self.assertNotIn(b"127.0.0.1", data)
+        self.assertEqual(self.post(key="b" * 64).status_code, 409)
+
+    def test_request_headers_and_size_limits(self):
+        self.assertEqual(self.post(key="short").status_code, 401)
+        self.assertEqual(self.post(consent="old").status_code, 400)
+        self.assertEqual(self.post(b"x" * (MAX_BODY + 1)).status_code, 413)
+        self.assertEqual(self.client.post(PATH).status_code, 401)
+        self.assertEqual(self.post(query_string={"key": "ignored"}).status_code, 415)
+
+    def test_lap_count_bounds(self):
+        for count, status in ((1, 422), (2, 422), (7, 201), (8, 422)):
+            with self.subTest(count=count):
+                self.assertEqual(self.post(submission(count=count)).status_code, status)
+
+    def test_rejects_invalid_recordings(self):
+        lap = recording(800)
+        bad_checksum = bytearray(lap)
+        bad_checksum[-1] ^= 1
+        rows = (
+            (submission(dirty=True), "ineligible_lap"),
+            (submission(unsafe=True), "unsafe_node"),
+            (envelope(lap, recording(805), recording(810, revision=2)), "mixed_recordings"),
+            (envelope(lap, lap, recording(810)), "duplicate_laps"),
+            (envelope(bad_checksum, recording(805), recording(810)), "bad_checksum"),
+            (submission() + b"junk", "bad_envelope"),
+        )
+        for body, expected in rows:
+            with self.subTest(expected=expected):
+                response = self.post(body)
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json["code"], expected)
+        self.assertEqual(list(self.directory.iterdir()), [])
+
+    def test_per_key_rate(self):
+        for index in range(4):
+            self.assertEqual(self.post(submission(900 + 20 * index)).status_code, 201)
+        self.assertEqual(self.post(submission(1100, revision=2)).status_code, 429)
+
+    def test_per_address_rate_and_expiration(self):
+        initial = int(time.time())
+        for index in range(12):
+            self.assertEqual(self.post(submission(900 + 20 * index), key=f"{index:064x}").status_code, 201)
+        self.assertEqual(self.post(submission(1200)).status_code, 429)
+        with patch("ctr_lap_spool.time.time", return_value=initial + 31 * 86400):
+            self.assertEqual(self.post(submission(1200)).status_code, 201)
+        self.assertEqual(len([item for item in self.directory.iterdir() if not item.name.startswith(".")]), 1)
+
+    def test_review_access_and_html_escaping(self):
+        identifier = self.post(submission(name=b"<script>bad</script>")).json["receipt"]
+        review = PATH + "/review"
+        self.assertEqual(self.client.get(review).status_code, 401)
+        with self.signed_in("300"):
+            self.assertEqual(self.client.get(review).status_code, 403)
+        with self.signed_in("200"):
+            result = self.client.get(review)
+            self.assertEqual(result.status_code, 200)
+            self.assertIn(b"&lt;script&gt;", result.data)
+            self.assertNotIn(b"<script>", result.data)
+            result = self.client.get(f"{review}/{identifier}")
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.data.count(b"<polyline"), 3)
+            self.assertNotIn(b"<script>", result.data)
+            self.assertEqual(self.client.get(f"{review}/.lock").status_code, 404)
+        with self.signed_in("100"):
+            self.assertEqual(self.client.get(review).status_code, 200)
+
+    def test_refuses_a_nonprivate_spool(self):
+        self.directory.chmod(0o755)
+        self.assertEqual(self.post().status_code, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()
