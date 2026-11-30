@@ -6,10 +6,12 @@
 <h1>CTR lap quarantine</h1>
 <p>Track identity and driveability await verification.</p>
 {% if records is not none %}
+  {% if bad %}<p>{{ bad }} queue records need maintenance.</p>{% endif %}
   <ul>
   {% for record in records %}
     <li><a href="{{ url_for('ctr_lap_uploads.review_item', identifier=record.id) }}">{{ record.driver }}</a>
-        · {{ record.payloads|length }} laps · {{ record.track_uuid }} / {{ record.revision }}</li>
+        · {{ record.payloads|length }} laps · {{ record.track_uuid }} / {{ record.revision }}
+        {% if record.overlap %} · possible duplicate{% endif %}</li>
   {% else %}
     <li>No laps waiting for review.</li>
   {% endfor %}

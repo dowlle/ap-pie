@@ -32,7 +32,7 @@ def _require(condition, reason):
 
 def _padded_text(field, limit):
     text, delimiter, padding = field.partition(b"\0")
-    _require(delimiter and not any(padding) and len(text) <= limit, "invalid_text")
+    _require(len(text) <= limit and (not delimiter or not any(padding)), "invalid_text")
     return text
 
 
@@ -66,7 +66,7 @@ def _decode_lap(wire):
     uuid = wire[100:116]
     revision = struct.unpack_from("<I", wire, 116)[0]
     _require(any(uuid) and revision and not any(wire[120:HEADER_SIZE]), "bad_identity")
-    client_version = _padded_text(wire[16:48], 31)
+    client_version = _padded_text(wire[16:48], 32)
     _require(re.fullmatch(rb"[A-Za-z0-9.+_-]*", client_version), "invalid_version")
     name = _padded_text(wire[48:80], 24)
     _require(name == name.strip() and re.fullmatch(rb"[ -~]{1,24}", name), "invalid_name")

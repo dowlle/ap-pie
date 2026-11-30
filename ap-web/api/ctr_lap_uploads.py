@@ -2,6 +2,7 @@
 
 from functools import wraps
 import re
+import threading
 import time
 
 from flask import Blueprint, g, jsonify, render_template, request
@@ -18,6 +19,37 @@ PATH = "/api/ctr/lap-uploads/v1"
 MEDIA_TYPE = "application/vnd.ctr.lap-upload"
 CONSENT = "1"
 BEARER = re.compile(r"Bearer ([0-9a-f]{64})")
+
+
+class AttemptLimit:
+    """Cheap per-worker gate. Durable accepted-batch limits live in the spool."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.window = -1
+        self.attempts = 0
+        self.keys = {}
+        self.addresses = {}
+
+    def allow(self, key, address):
+        window = int(time.monotonic()) // 60
+        with self.lock:
+            if window != self.window:
+                self.window = window
+                self.attempts = 0
+                self.keys.clear()
+                self.addresses.clear()
+            key_attempts = self.keys.get(key, 0)
+            address_attempts = self.addresses.get(address, 0)
+            if self.attempts >= 120 or key_attempts >= 10 or address_attempts >= 20:
+                return False
+            self.attempts += 1
+            self.keys[key] = key_attempts + 1
+            self.addresses[address] = address_attempts + 1
+            return True
+
+
+attempt_limit = AttemptLimit()
 
 
 @bp.after_request
@@ -63,11 +95,16 @@ def receive():
     if length > MAX_BODY:
         return jsonify(code="too_large"), 413
     try:
+        spool = _spool()
+        address = client_ip()
+        if not attempt_limit.allow(spool.fingerprint("attempt-key", key[1]),
+                                   spool.fingerprint("attempt-network", address)):
+            return jsonify(code="rate_limited"), 429
         body = request.stream.read(length)
         if len(body) != length:
             return jsonify(code="incomplete_upload"), 400
         laps = decode_submission(body)
-        code, identifier = _spool().store(body, laps, key[1], client_ip(), CONSENT)
+        code, identifier = spool.store(body, laps, key[1], address, CONSENT)
     except InvalidLap as error:
         return jsonify(code=str(error)), 422
     except RequestEntityTooLarge:
@@ -91,10 +128,11 @@ def review():
     try:
         spool = _spool()
         with spool.locked():
-            records = sorted(spool.receipts(int(time.time())), key=lambda row: row["received_at"], reverse=True)
+            records, bad, _ = spool.receipts(int(time.time()))
+        records.sort(key=lambda row: row["received_at"], reverse=True)
     except (OSError, ValueError):
         return jsonify(code="unavailable"), 503
-    return render_template("ctr_lap_review.html", records=records, laps=None)
+    return render_template("ctr_lap_review.html", records=records, laps=None, bad=bad)
 
 
 @bp.get(PATH + "/review/<identifier>")

@@ -367,7 +367,7 @@ def apply_auth_to_app(app):
         g.user = user
 
         # The quarantine view checks its own owner and named-reviewer allowlist.
-        if request.blueprint == "ctr_lap_uploads":
+        if request.endpoint in {"ctr_lap_uploads.review", "ctr_lap_uploads.review_item"}:
             return None
 
         # Audit-2026-05-04 #3: enforce is_admin in the middleware itself for

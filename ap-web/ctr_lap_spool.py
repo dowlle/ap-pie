@@ -15,17 +15,43 @@ import uuid
 RETENTION_SECONDS = 30 * 86400
 MAX_PENDING = 100
 RECEIPT_ID = re.compile(r"[0-9a-f]{32}")
+DIGEST = re.compile(r"[0-9a-f]{64}")
+PUBLIC_FILES = Path(__file__).parent / "frontend" / "dist"
 
 
 class SpoolUnavailable(OSError):
     pass
 
 
+def _hex(value, pattern):
+    return isinstance(value, str) and pattern.fullmatch(value)
+
+
+def _read_receipt(stream, name):
+    row = json.loads(stream.readline(8192))
+    if not isinstance(row, dict):
+        raise ValueError("Invalid receipt")
+    if (
+        row.get("id") != name or type(row.get("received_at")) is not int
+        or type(row.get("revision")) is not int or not 0 < row["revision"] <= 0xFFFFFFFF
+        or not _hex(row.get("track_uuid"), RECEIPT_ID) or not isinstance(row.get("driver"), str)
+        or not isinstance(row.get("payloads"), list) or not 3 <= len(row["payloads"]) <= 7
+        or not all(_hex(value, DIGEST) for value in row["payloads"])
+        or not all(_hex(row.get(field), DIGEST) for field in ("body_sha256", "network", "uploader"))
+    ):
+        raise ValueError("Invalid receipt")
+    return row
+
+
 class LapSpool:
     def __init__(self, directory, secret_hex):
         if not directory or not re.fullmatch(r"[0-9a-f]{64}", secret_hex):
             raise SpoolUnavailable("A private spool and HMAC key are required")
-        self.directory = Path(directory)
+        configured = Path(os.path.abspath(directory))
+        self.directory = configured.resolve()
+        public = PUBLIC_FILES.resolve()
+        if configured.is_relative_to(PUBLIC_FILES.absolute()) or self.directory.is_relative_to(public):
+            raise SpoolUnavailable("The spool cannot be served as a static file")
         self.secret = bytes.fromhex(secret_hex)
 
     def fingerprint(self, purpose, value):
@@ -45,19 +71,55 @@ class LapSpool:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             yield
 
+    def _sync_directory(self):
+        fd = os.open(self.directory, os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
     def receipts(self, now):
+        """Return current records, unreadable records, and the total on disk."""
         result = []
+        bad = total = 0
         for path in self.directory.iterdir():
-            if RECEIPT_ID.fullmatch(path.name):
+            if not RECEIPT_ID.fullmatch(path.name):
+                continue
+            total += 1
+            try:
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError("Invalid receipt path")
                 with path.open("rb") as stream:
-                    receipt = json.loads(stream.readline(8192))
-                if now - receipt["received_at"] >= RETENTION_SECONDS:
-                    path.unlink()
-                else:
+                    receipt = _read_receipt(stream, path.name)
+                if now - receipt["received_at"] < RETENTION_SECONDS:
                     result.append(receipt)
-            elif path.name.startswith(".pending-") and now - path.stat().st_mtime >= 3600:
-                path.unlink()
-        return result
+            except (OSError, ValueError):
+                bad += 1
+        return result, bad, total
+
+    def prune(self):
+        """Invoke separately from the web process, including when intake is off."""
+        now = int(time.time())
+        removed = bad = 0
+        with self.locked():
+            for path in self.directory.iterdir():
+                try:
+                    if RECEIPT_ID.fullmatch(path.name):
+                        if path.is_symlink() or not path.is_file():
+                            raise ValueError("Invalid receipt path")
+                        with path.open("rb") as stream:
+                            receipt = _read_receipt(stream, path.name)
+                        if now - receipt["received_at"] < RETENTION_SECONDS:
+                            continue
+                    elif not path.name.startswith(".pending-") or now - path.lstat().st_mtime < 3600:
+                        continue
+                    path.unlink()
+                    removed += 1
+                except (OSError, ValueError):
+                    bad += 1
+            if removed:
+                self._sync_directory()
+        return removed, bad
 
     def store(self, body, laps, key, address, consent):
         now = int(time.time())
@@ -70,18 +132,22 @@ class LapSpool:
         first = laps[0]
         identity = (first["track_uuid"], first["revision"])
         with self.locked():
-            records = self.receipts(now)
+            records, bad, total = self.receipts(now)
+            if bad:
+                raise SpoolUnavailable("A quarantine record needs maintenance")
             related = [record for record in records if (record["track_uuid"], record["revision"]) == identity]
             for record in related:
                 if record["uploader"] == uploader and record["payloads"] == payloads:
+                    self._sync_directory()
                     return "already_queued", record["id"]
             if (sum(record["network"] in addresses and now - record["received_at"] < 3600 for record in records) >= 12
                 or sum(record["uploader"] == uploader and now - record["received_at"] < 86400 for record in records) >= 4
                 or sum(len(record["payloads"]) for record in related if record["uploader"] == uploader) + len(laps) > 14):
                 return "rate_limited", None
-            if any(set(payloads).intersection(record["payloads"]) for record in related):
+            overlapping = [record for record in related if set(payloads).intersection(record["payloads"])]
+            if any(record["uploader"] == uploader for record in overlapping):
                 return "duplicate_laps", None
-            if len(records) >= MAX_PENDING:
+            if total >= MAX_PENDING:
                 return "queue_full", None
 
             receipt = {
@@ -89,6 +155,7 @@ class LapSpool:
                 "track_uuid": identity[0], "revision": identity[1], "driver": first["driver"],
                 "payloads": payloads, "body_sha256": hashlib.sha256(body).hexdigest(),
                 "uploader": uploader, "network": network,
+                "overlap": bool(overlapping),
             }
             with tempfile.NamedTemporaryFile(dir=self.directory, prefix=".pending-", delete=False) as stream:
                 pending = Path(stream.name)
@@ -98,11 +165,7 @@ class LapSpool:
                     stream.flush()
                     os.fsync(stream.fileno())
                     os.replace(pending, self.directory / receipt["id"])
-                    directory_fd = os.open(self.directory, os.O_DIRECTORY)
-                    try:
-                        os.fsync(directory_fd)
-                    finally:
-                        os.close(directory_fd)
+                    self._sync_directory()
                 finally:
                     pending.unlink(missing_ok=True)
             return "queued", receipt["id"]
@@ -111,10 +174,11 @@ class LapSpool:
         if not RECEIPT_ID.fullmatch(identifier):
             return None
         with self.locked():
-            if not any(record["id"] == identifier for record in self.receipts(int(time.time()))):
+            records, _, _ = self.receipts(int(time.time()))
+            if not any(record["id"] == identifier for record in records):
                 return None
             with (self.directory / identifier).open("rb") as stream:
-                receipt = json.loads(stream.readline(8192))
+                receipt = _read_receipt(stream, identifier)
                 body = stream.read(max_body + 1)
             if hashlib.sha256(body).hexdigest() != receipt["body_sha256"]:
                 raise SpoolUnavailable("Quarantine record failed its checksum")

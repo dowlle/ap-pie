@@ -14,17 +14,18 @@ from flask import Flask
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ap-web"))
 
 import config
-from api.ctr_lap_uploads import MEDIA_TYPE, PATH, bp
+from api.ctr_lap_uploads import AttemptLimit, MEDIA_TYPE, PATH, bp
 from auth import apply_auth_to_app
 from ctr_lap_format import MAX_BODY, _fnv64
+from ctr_lap_spool import LapSpool
 
 
-def recording(radius, revision=1, name=b"Test Driver", dirty=False, unsafe=False):
+def recording(radius, revision=1, name=b"Test Driver", dirty=False, unsafe=False, version=b"v0.3-test"):
     count = 40
     node_offset, stamps_offset = 160, 160 + 40 * 20
     wire = bytearray(stamps_offset + count * 4 + 8)
     struct.pack_into("<4sHHI", wire, 0, b"NAV2", 3, 128, len(wire))
-    wire[16:25] = b"v0.3-test"
+    wire[16:16 + len(version)] = version
     wire[48:48 + len(name)] = name
     struct.pack_into("<BBBxI", wire, 84, 0, 1, 20, 1)
     wire[96] = 1
@@ -59,6 +60,7 @@ class LapUploadTests(unittest.TestCase):
             DISCORD_CLIENT_ID="test", DISCORD_CLIENT_SECRET="test",
         ))
         self.enterContext(patch.dict(config.FEATURES, ctr_lap_uploads=True))
+        self.enterContext(patch("api.ctr_lap_uploads.attempt_limit", AttemptLimit()))
         app = Flask("lap-tests", template_folder=str(Path(__file__).resolve().parents[1] / "ap-web" / "templates"))
         app.config.update(TESTING=True, SECRET_KEY="test only")
         apply_auth_to_app(app)
@@ -93,7 +95,11 @@ class LapUploadTests(unittest.TestCase):
         data = record.read_bytes()
         self.assertNotIn(b"a" * 64, data)
         self.assertNotIn(b"127.0.0.1", data)
-        self.assertEqual(self.post(key="b" * 64).status_code, 409)
+        alternate = self.post(key="b" * 64)
+        self.assertEqual(alternate.status_code, 201)
+        self.assertNotEqual(first.json["receipt"], alternate.json["receipt"])
+        with self.signed_in("100"):
+            self.assertIn(b"possible duplicate", self.client.get(PATH + "/review").data)
 
     def test_request_headers_and_size_limits(self):
         self.assertEqual(self.post(key="short").status_code, 401)
@@ -106,6 +112,17 @@ class LapUploadTests(unittest.TestCase):
         for count, status in ((1, 422), (2, 422), (7, 201), (8, 422)):
             with self.subTest(count=count):
                 self.assertEqual(self.post(submission(count=count)).status_code, status)
+
+    def test_full_width_client_version(self):
+        self.assertEqual(self.post(submission(version=b"v" * 32)).status_code, 201)
+
+    def test_attempt_limit_precedes_binary_reader(self):
+        with patch("api.ctr_lap_uploads.time.monotonic", return_value=120):
+            for _ in range(10):
+                self.assertEqual(self.post(b"invalid").status_code, 422)
+            with patch("api.ctr_lap_uploads.decode_submission") as decode:
+                self.assertEqual(self.post().status_code, 429)
+                decode.assert_not_called()
 
     def test_rejects_invalid_recordings(self):
         lap = recording(800)
@@ -137,6 +154,10 @@ class LapUploadTests(unittest.TestCase):
             self.assertEqual(self.post(submission(900 + 20 * index), key=f"{index:064x}").status_code, 201)
         self.assertEqual(self.post(submission(1200)).status_code, 429)
         with patch("ctr_lap_spool.time.time", return_value=initial + 31 * 86400):
+            with self.signed_in("100"):
+                self.assertIn(b"No laps waiting", self.client.get(PATH + "/review").data)
+            self.assertEqual(len([item for item in self.directory.iterdir() if not item.name.startswith(".")]), 12)
+            self.assertEqual(LapSpool(config.CTR_LAP_SPOOL, config.CTR_LAP_HMAC_KEY).prune(), (12, 0))
             self.assertEqual(self.post(submission(1200)).status_code, 201)
         self.assertEqual(len([item for item in self.directory.iterdir() if not item.name.startswith(".")]), 1)
 
@@ -162,6 +183,32 @@ class LapUploadTests(unittest.TestCase):
     def test_refuses_a_nonprivate_spool(self):
         self.directory.chmod(0o755)
         self.assertEqual(self.post().status_code, 503)
+
+    def test_refuses_a_spool_under_public_files(self):
+        spool = self.directory / "spool"
+        spool.mkdir(mode=0o700)
+        with patch("ctr_lap_spool.PUBLIC_FILES", self.directory), patch.object(config, "CTR_LAP_SPOOL", str(spool)):
+            self.assertEqual(self.post().status_code, 503)
+        self.assertEqual(list(spool.iterdir()), [])
+
+    def test_corrupt_receipt_is_reported_without_hiding_good_records(self):
+        self.assertEqual(self.post().status_code, 201)
+        record = self.directory / ("a" * 32)
+        record.write_text('{"received_at":"bad"}')
+        self.assertEqual(self.post(submission(900)).status_code, 503)
+        with self.signed_in("100"):
+            review = self.client.get(PATH + "/review")
+            self.assertIn(b"1 queue records need maintenance", review.data)
+            self.assertIn(b"Test Driver", review.data)
+        self.assertTrue(record.exists())
+
+    def test_retry_requires_durable_directory(self):
+        with patch.object(LapSpool, "_sync_directory", side_effect=OSError):
+            self.assertEqual(self.post().status_code, 503)
+            self.assertEqual(self.post().status_code, 503)
+        retry = self.post()
+        self.assertEqual(retry.status_code, 200)
+        self.assertTrue((self.directory / retry.json["receipt"]).is_file())
 
 
 if __name__ == "__main__":
