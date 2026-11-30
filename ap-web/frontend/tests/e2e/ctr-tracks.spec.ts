@@ -42,7 +42,60 @@ test.describe("CTR custom tracks without JavaScript", () => {
     await expect(page.getByText("CopperPack.xdelta · Slot 7")).toBeVisible();
     await expect(page.getByText("CopperPack.xdelta · Slot 9")).toBeVisible();
     await expect(page.getByRole("link", { name: "Patch release page" }).first()).toHaveAttribute("href", "https://example.org/copper-pack/");
+    const version = (name: string) => page.locator("section.track-card").filter({
+      has: page.getByRole("heading", { name, exact: true }),
+    });
+    await expect(version("CopperPack")).toContainText("Partial AP box placements (1 authored position)");
+    await expect(version("1.2.0")).toContainText("No custom AP box placements documented.");
+    await expect(version("1.10.0")).toContainText("No custom AP box placements documented.");
+    await expect(page.getByRole("link", { name: "registry snapshot" })).toHaveAttribute(
+      "href", "https://github.com/dowlle/ctr-track-registry/tree/1111111111111111111111111111111111111111",
+    );
+    await expect(page.getByText(/APWorld development builds/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+
+  test("filters documented AP boxes on the same version as mode and source", async ({ page }) => {
+    await page.goto("/ctr/tracks");
+    const apply = page.getByRole("button", { name: "Apply filters" });
+    const coverage = page.getByRole("combobox", { name: /^Custom AP boxes/ });
+    const quartz = page.getByRole("link", { name: "Quartz Quarry", exact: true });
+    await expect(quartz).toBeVisible();
+
+    await coverage.selectOption("1");
+    await apply.click();
+    await expect(coverage).toHaveValue("1");
+    await expect(quartz).toHaveCount(0);
+    await expect(page.getByText("CopperPack · Partial AP box placements (1 authored position)")).toBeVisible();
+    await expect(page.getByText("1.0.0 · Custom AP box layout (14 authored positions)")).toBeVisible();
+    await expect(page.getByText(/patch slot without a matching track version/)).toHaveCount(0);
+
+    await page.getByRole("searchbox", { name: "Title or author" }).fill("TRACKSMITH");
+    await page.getByLabel("Game mode").selectOption("time_trial");
+    await page.getByLabel("Source").selectOption("saphi");
+    await apply.click();
+    await expect(page.getByText("No tracks match these filters.")).toBeVisible();
+
+    await coverage.selectOption("");
+    await apply.click();
+    await expect(page.getByRole("link", { name: "Copper Cove", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Versions with custom AP boxes" })).toHaveCount(0);
+
+    await coverage.selectOption("1");
+    await page.getByLabel("Game mode").selectOption("arcade");
+    await page.getByLabel("Source").selectOption("xdelta");
+    await apply.click();
+    await expect(page.getByText("CopperPack · Partial AP box placements (1 authored position)")).toBeVisible();
+    await expect(page.getByText("1.0.0 · Custom AP box layout (14 authored positions)")).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Clear filters" }).click();
+    await expect(coverage).toHaveValue("");
+    await expect(quartz).toBeVisible();
+    await quartz.click();
+    await expect(page.getByText("No custom AP box placements documented.")).toBeVisible();
+    await page.getByRole("link", { name: "All custom tracks" }).click();
+    await page.getByRole("link", { name: "Slate Speedway", exact: true }).click();
+    await expect(page.getByText("Custom AP box layout (14 authored positions)")).toBeVisible();
   });
 });
 

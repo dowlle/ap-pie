@@ -1,9 +1,10 @@
 {% extends "ctr/tracks-base.html" %}
-{% from "ctr/tracks-base.html" import mode_badges with context %}
+{% from "ctr/tracks-base.html" import mode_badges, box_coverage, box_coverage_note with context %}
 {% block track_content %}
   <header class="track-heading">
     <h1>CTR custom tracks</h1>
-    <p>Find tracks by author, game mode, or source. Badges show modes measured across versions. Open a track to see what each version supports.</p>
+    <p>Find tracks by author, game mode, source, or custom AP boxes. Open a track to see what each version supports.</p>
+    {{ box_coverage_note(registry_commit) }}
   </header>
   {% if unavailable %}
     <p class="notice notice-warning">The track registry is temporarily unavailable. Try again later.</p>
@@ -28,11 +29,17 @@
           {% endfor %}
         </select>
       </label>
+      <label>Custom AP boxes
+        <select name="custom_ap_boxes">
+          <option value="">Any coverage</option>
+          <option value="1"{% if custom_ap_boxes %} selected{% endif %}>Documented placements</option>
+        </select>
+      </label>
       <button class="btn btn-primary" type="submit">Apply filters</button>
     </form>
     <div class="track-results">
       <p>{{ tracks|length }} {{ "track" if tracks|length == 1 else "tracks" }}</p>
-      {% if query or mode or source %}<a href="/ctr/tracks">Clear filters</a>{% endif %}
+      {% if query or mode or source or custom_ap_boxes %}<a href="/ctr/tracks">Clear filters</a>{% endif %}
     </div>
     {% if tracks %}
       <ul class="track-grid">
@@ -42,6 +49,13 @@
             {% if track.credits %}<p>{{ track.credits|map(attribute="name")|unique|join(", ") }}</p>{% endif %}
             {% if track.newest %}<p>Newest version {{ track.newest }}</p>{% endif %}
             {{ mode_badges(track.modes) }}
+            {% if track.box_revisions %}
+              <ul class="track-box-versions" aria-label="Versions with custom AP boxes">
+                {% for rev in track.box_revisions %}
+                  <li>{{ rev.revision }} · {{ box_coverage(rev.custom_ap_boxes) }}</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
           </li>
         {% endfor %}
       </ul>

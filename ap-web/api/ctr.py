@@ -599,7 +599,8 @@ def ctr_tracks_api():
     return jsonify(catalog)
 
 
-def _render_tracks(template, title=TRACKS_TITLE, description=TRACKS_DESCRIPTION, path=TRACKS_PATH, **context):
+def _render_tracks(template, title=TRACKS_TITLE, description=TRACKS_DESCRIPTION, path=TRACKS_PATH,
+                   *, catalog=None, **context):
     canonical = _canonical(path)
     nav = _section(path, title, [(title, path)] if path != TRACKS_PATH else None)
     page_type = "CollectionPage" if path == TRACKS_PATH else "WebPage"
@@ -617,6 +618,7 @@ def _render_tracks(template, title=TRACKS_TITLE, description=TRACKS_DESCRIPTION,
         ),
         mode_labels=MODE_LABELS,
         source_labels=SOURCE_LABELS,
+        registry_commit=catalog.get("registry_commit") if catalog is not None else None,
         discord_url=config.DISCORD_INVITE,
     )
 
@@ -629,6 +631,7 @@ def ctr_tracks():
     source = request.args.get("source", "")
     mode = mode if mode in MODE_LABELS else ""
     source = source if source in SOURCE_LABELS else ""
+    custom_ap_boxes = request.args.get("custom_ap_boxes") == "1"
     results = []
     if catalog is not None:
         for track in catalog["tracks"]:
@@ -640,21 +643,23 @@ def ctr_tracks():
                 rev for rev in revisions
                 if (not mode or mode in rev["modes"])
                 and (not source or any(item["kind"] == source for item in rev["sources"]))
+                and (not custom_ap_boxes or "custom_ap_boxes" in rev)
             ]
-            if (mode or source) and not matching:
+            if (mode or source or custom_ap_boxes) and not matching:
                 continue
             results.append({
                 **track,
                 "newest": revisions[0]["revision"] if revisions else None,
                 "modes": [name for name in MODE_LABELS if any(name in rev["modes"] for rev in matching)],
+                "box_revisions": [rev for rev in matching if "custom_ap_boxes" in rev],
             })
     unmatched = (
         catalog["unmatched_patches"]
-        if catalog is not None and not query and not mode and source != "saphi" else []
+        if catalog is not None and not query and not mode and not custom_ap_boxes and source != "saphi" else []
     )
     return _render_tracks(
         "ctr/tracks-list.html", tracks=results, query=query, mode=mode, source=source,
-        unavailable=catalog is None, unmatched=unmatched,
+        catalog=catalog, custom_ap_boxes=custom_ap_boxes, unavailable=catalog is None, unmatched=unmatched,
         unmatched_count=sum(len(patch["slots"]) for patch in unmatched),
     ), 503 if catalog is None else 200
 
@@ -669,7 +674,7 @@ def ctr_track(track_key):
         abort(404)
     title = track["display_title"]
     return _render_tracks(
-        "ctr/track-detail.html", title=title, path=f"{TRACKS_PATH}/{track_key}", track=track,
+        "ctr/track-detail.html", title=title, path=f"{TRACKS_PATH}/{track_key}", catalog=catalog, track=track,
         description=f"See measured game modes, sources, and credits for {title}, a Crash Team Racing custom track.",
     )
 

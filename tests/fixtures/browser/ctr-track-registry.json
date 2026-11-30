@@ -28,6 +28,7 @@
             "content_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "hash_state": "verified",
             "modes": ["arcade", "relic_race", "ctr_challenge", "wumpa"],
+            "custom_ap_boxes": {"kind": "partial", "count": 1},
             "files": {
               "lev": {"sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
               "vrm": {"sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
@@ -41,7 +42,28 @@
         "state": "named",
         "credits": [{"name": "Builder", "role": "track"}],
         "revisions": [
-          {"revision": "1.0.0", "content_id": null, "hash_state": "pending", "modes": []}
+          {
+            "revision": "1.0.0",
+            "content_id": null,
+            "hash_state": "pending",
+            "modes": [],
+            "custom_ap_boxes": {"kind": "layout", "count": true}
+          }
+        ]
+      },
+      {
+        "track_key": "slate-speedway",
+        "display_title": "Slate Speedway",
+        "state": "named",
+        "credits": [{"name": "Builder", "role": "track"}],
+        "revisions": [
+          {
+            "revision": "1.0.0",
+            "content_id": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "hash_state": "verified",
+            "modes": ["arcade"],
+            "custom_ap_boxes": {"kind": "layout", "count": 14}
+          }
         ]
       }
     ]

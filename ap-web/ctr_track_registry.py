@@ -110,6 +110,16 @@ def _revision_order(revision):
     return (1, int(major), int(minor), int(patch), not suffix)
 
 
+def _custom_ap_boxes(value):
+    if not isinstance(value, dict):
+        return None
+    kind = value.get("kind")
+    count = value.get("count")
+    if kind not in ("layout", "partial") or type(count) is not int or count < 1:
+        return None
+    return {"kind": kind, "count": count}
+
+
 def make_catalog(commit, registry, sources):
     patches = defaultdict(list)
     if sources is not None:
@@ -153,13 +163,17 @@ def make_catalog(commit, registry, sources):
             content_id = revision["content_id"]
             if content_id is not None and not _HASH.fullmatch(_string(content_id)):
                 raise ValueError("Invalid CTR revision content ID")
-            revisions.append({
+            normalized = {
                 "revision": _string(revision["revision"]),
                 "content_id": content_id,
                 "hash_state": _string(revision["hash_state"]),
                 "modes": [mode for mode in MODE_LABELS if mode in modes],
                 "sources": revision_sources,
-            })
+            }
+            boxes = _custom_ap_boxes(revision.get("custom_ap_boxes"))
+            if boxes is not None:
+                normalized["custom_ap_boxes"] = boxes
+            revisions.append(normalized)
         revisions.sort(key=_revision_order, reverse=True)
         tracks[key] = {
             "track_key": key,
