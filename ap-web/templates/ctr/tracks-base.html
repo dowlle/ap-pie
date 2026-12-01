@@ -2,9 +2,9 @@
 {% macro mode_badges(modes) %}
   {% if modes %}
   <ul class="track-modes" aria-label="Measured modes">
-    {% for mode in modes %}<li>{{ mode_labels[mode] }}</li>{% endfor %}
+    {% for mode in modes %}<li class="badge">{{ mode_labels[mode] }}</li>{% endfor %}
   </ul>
-  {% else %}<p>Not measured yet</p>{% endif %}
+  {% else %}<p class="track-unmeasured">Not measured yet</p>{% endif %}
 {% endmacro %}
 {% macro box_coverage(boxes) -%}
   {{ "Partial AP box placements" if boxes.kind == "partial" else "Custom AP box layout" }}
@@ -12,56 +12,132 @@
 {%- endmacro %}
 {% macro box_coverage_note(commit) %}
   {% if commit %}
-    <p>AP box coverage comes from this <a href="https://github.com/dowlle/ctr-track-registry/tree/{{ commit }}">registry snapshot</a> and can include placements from APWorld development builds. Each count is a pool of authored positions. A seed may use fewer of those positions.</p>
+    <p class="track-aside">AP box coverage comes from this <a href="https://github.com/dowlle/ctr-track-registry/tree/{{ commit }}">registry snapshot</a> and can include placements from APWorld development builds. Each count is a pool of authored positions. A seed may use fewer of those positions.</p>
   {% endif %}
 {% endmacro %}
 {% block head_extra %}
   <style>
-    .track-heading { margin: 0.75rem 0 1.4rem; }
-    .track-heading h1 { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
-    .track-heading p { max-width: 42rem; }
-    .track-filters {
-      display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) auto;
-      align-items: end; gap: 0.85rem;
+    /* Catalogue shell. Mirrors the /apworlds page: a 94rem canvas (the same
+       cap as .apworlds-page), the shared section navigation and breadcrumbs
+       above it, a hero, a toolbar card, a result count and a responsive card
+       grid. Tokens come from the shared :root block in guides/base.html. */
+    main:has(.track-page) { max-width: 94rem; }
+    main:has(.track-page) .crumbs { overflow-wrap: anywhere; }
+    .track-hero { padding: 0.5rem 0 var(--space-6); }
+    .track-hero h1 {
+      margin: 0 0 0.75rem; overflow-wrap: anywhere; letter-spacing: -0.045em; line-height: 1;
+      font-size: clamp(2.1rem, 4vw, 3.1rem);
     }
-    .track-filters label { display: grid; gap: 0.3rem; font-weight: 600; color: var(--text-h); }
-    .track-filters input, .track-filters select {
-      width: 100%; min-height: 2.75rem; padding: 0.45rem 0.7rem; border: 1px solid var(--border-strong);
-      border-radius: var(--radius-control); background: var(--bg); color: var(--text-h); font: inherit;
+    .track-lede { max-width: 52rem; margin: 0; color: var(--text-muted); font-size: 1.05rem; line-height: 1.6; }
+    .track-hero p + p { margin-top: 0.65rem; }
+    .track-hero .track-aside { color: var(--text-muted); font-size: 0.86rem; }
+
+    .track-catalog-head {
+      display: flex; align-items: end; justify-content: space-between; gap: var(--space-4);
+      margin-bottom: 0.8rem;
     }
-    .track-filters button { min-height: 2.75rem; }
-    .track-results { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 1.35rem 0 0.65rem; }
-    .track-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+    .track-catalog-head h2, .track-section-title {
+      margin: 0; color: var(--text-h); font-family: var(--font-display); font-size: 1.25rem; font-weight: 600;
+    }
+    .track-catalog-head p { margin: 0; color: var(--text-muted); font-size: 0.76rem; }
+
+    .track-toolbar {
+      margin-bottom: var(--space-4); padding: var(--space-4);
+      border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-card);
+    }
+    .track-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 0.9rem; }
+    .track-field {
+      display: flex; flex-direction: column; gap: var(--space-1); min-width: 0;
+      color: var(--text-muted); font-size: 0.74rem; font-weight: 600;
+    }
+    .track-field-search { flex: 1 1 22rem; }
+    .track-field input, .track-field select {
+      width: 100%; min-height: 2.4rem; padding: 0.45rem 0.7rem; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--bg-hover); color: var(--text-h);
+      font: 0.82rem var(--font-body); color-scheme: dark;
+    }
+    .track-field select { cursor: pointer; }
+    .track-field input:focus, .track-field select:focus {
+      outline: 2px solid var(--accent-glow); outline-offset: 1px; border-color: var(--accent);
+    }
+    .track-controls .btn { min-height: 2.4rem; }
+    .track-active { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+    .track-active a, .track-clear {
+      display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.38rem 0.62rem;
+      border: 1px solid var(--border); border-radius: 999px; font-size: 0.76rem;
+    }
+    .track-active a {
+      border-color: var(--accent); background: var(--accent); color: #1a1410; overflow-wrap: anywhere;
+    }
+    .track-active a:hover { background: var(--accent-light); border-color: var(--accent-light); text-decoration: none; }
+    .track-active a span[aria-hidden] { font-weight: 700; }
+    .track-active a.track-clear { border-color: var(--border); background: var(--bg-card); color: var(--text-muted); }
+    .track-active a.track-clear:hover { color: var(--text-h); border-color: var(--border-strong); text-decoration: none; }
+    .track-count { margin: 0 0 0.6rem; color: var(--text-muted); font-size: 0.8rem; }
+
     .track-grid, .track-modes, .track-sources, .track-credits, .track-box-versions { list-style: none; }
-    .track-card { display: grid; align-content: start; gap: 0.45rem; overflow-wrap: anywhere; }
-    .track-card h2, .track-card h3 { margin: 0; line-height: 1.25; }
-    .track-card h3 { color: var(--text-h); }
-    .track-card a:hover { text-decoration: underline; }
-    .track-modes { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-    .track-modes li {
-      border: 1px solid var(--border-strong); border-radius: 999px; padding: 0.14rem 0.57rem;
-      background: var(--bg-hover); color: var(--text-h); font-size: 0.83rem;
+    .track-grid {
+      display: grid; align-items: stretch; gap: var(--space-3);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
     }
-    .track-versions { display: grid; gap: 0.75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .track-credits { margin: 0.45rem 0 1.4rem; }
-    .track-sources { margin-top: 0.15rem; }
+    .track-grid > li { display: flex; min-width: 0; }
+    .track-card {
+      position: relative; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
+      padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-card);
+      background: var(--bg-card); overflow-wrap: anywhere; transition: border-color 150ms ease;
+    }
+    .track-grid .track-card { width: 100%; }
+    .track-card:hover { border-color: var(--border-strong); }
+    .track-card h2, .track-card h3 {
+      margin: 0; color: var(--text-h); font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; line-height: 1.25;
+    }
+    .track-card h3 a { color: inherit; }
+    .track-card h3 a:hover { color: var(--accent-light); text-decoration: none; }
+    .track-card-credit { margin: 0.2rem 0 0; color: var(--text-muted); font-size: 0.8rem; }
+    .track-meta { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: 0; }
+    .track-meta dt { margin-bottom: 0.12rem; color: var(--text-muted); font-size: 0.64rem; }
+    .track-meta dd { color: var(--text-h); font-size: 0.76rem; font-weight: 650; }
+    .track-modes { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0; padding: 0; }
+    .track-box-versions { display: grid; gap: 0.3rem; margin: 0; padding: 0; color: var(--text-muted); font-size: 0.76rem; }
+    .track-box-versions li { padding-left: 0.6rem; border-left: 2px solid var(--color-info); overflow-wrap: anywhere; }
+    .track-box-note { margin: 0; color: var(--text-h); font-size: 0.8rem; }
+    .track-unmeasured { margin: 0; color: var(--text-muted); font-size: 0.76rem; }
+    .track-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: auto; padding-top: var(--space-1); }
+    .track-card-actions .btn { min-height: 2.25rem; white-space: nowrap; }
+    .track-card-actions .btn:first-child { color: var(--text-h); }
+
+    .track-empty { margin: var(--space-4) 0; color: var(--text-muted); }
+    .track-back { display: inline-block; margin-bottom: var(--space-3); font-size: 0.86rem; }
+    .track-credits { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: var(--space-3) 0 var(--space-6); padding: 0; }
+    .track-credits li { padding: 0.3rem 0.65rem; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); color: var(--text-h); font-size: 0.8rem; overflow-wrap: anywhere; }
+    .track-credits li span { color: var(--text-muted); }
+    .track-section-title { margin: var(--space-6) 0 var(--space-3); }
+    .track-versions {
+      display: grid; align-items: stretch; gap: var(--space-3);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    }
+    .track-sources { margin: 0; padding: 0; font-size: 0.8rem; color: var(--text-muted); }
     .track-sources li + li { margin-top: 0.35rem; }
-    .track-unmatched { margin-top: 1.25rem; overflow-wrap: anywhere; }
-    .track-unmatched summary { color: var(--text-h); font-weight: 600; cursor: pointer; }
-    .track-feedback { margin-top: 1.25rem; }
-    @media (max-width: 800px) {
-      .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .track-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-      .track-filters label:first-child, .track-filters label:last-of-type { grid-column: 1 / -1; }
-      .track-filters button { grid-column: 1 / -1; }
+    .track-unmatched {
+      margin-top: var(--space-6); overflow-wrap: anywhere; padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-card);
     }
-    @media (max-width: 520px) {
-      .track-grid, .track-versions { grid-template-columns: minmax(0, 1fr); }
-      .track-card, .track-filters { padding: 0.9rem; }
+    .track-unmatched summary { color: var(--text-h); font-weight: 600; font-size: 0.86rem; cursor: pointer; }
+    .track-unmatched p { margin: var(--space-2) 0; font-size: 0.82rem; }
+    .track-feedback { margin-top: var(--space-6); font-size: 0.9rem; }
+    @media (max-width: 640px) {
+      .track-hero h1 { font-size: 1.9rem; }
+      .track-lede { font-size: 0.94rem; line-height: 1.5; }
+      .track-catalog-head { align-items: flex-start; flex-direction: column; gap: var(--space-1); }
+      .track-toolbar { padding: var(--space-3); }
+      .track-field, .track-controls .btn { width: 100%; }
+      .track-field-search { flex-basis: 100%; }
     }
   </style>
 {% endblock %}
 {% block main %}
-  {% block track_content %}{% endblock %}
-  <p class="track-feedback">Missing a track or spotted a mistake? <a href="{{ discord_url }}">Tell us on Discord</a>.</p>
+  <div class="track-page">
+    {% block track_content %}{% endblock %}
+    <p class="track-feedback">Missing a track or spotted a mistake? <a href="{{ discord_url }}">Tell us on Discord</a>.</p>
+  </div>
 {% endblock %}

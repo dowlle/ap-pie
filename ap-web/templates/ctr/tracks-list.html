@@ -1,69 +1,97 @@
 {% extends "ctr/tracks-base.html" %}
 {% from "ctr/tracks-base.html" import mode_badges, box_coverage, box_coverage_note with context %}
 {% block track_content %}
-  <header class="track-heading">
+  <header class="track-hero">
     <h1>CTR custom tracks</h1>
-    <p>Find tracks by author, game mode, source, or custom AP boxes. Open a track to see what each version supports.</p>
+    <p class="track-lede">Find tracks by author, game mode, source, or custom AP boxes. Open a track to see what each version supports.</p>
     {{ box_coverage_note(registry_commit) }}
   </header>
   {% if unavailable %}
     <p class="notice notice-warning">The track registry is temporarily unavailable. Try again later.</p>
   {% else %}
-    <form class="track-filters surface" action="/ctr/tracks" method="get">
-      <label>Title or author
-        <input type="search" name="q" value="{{ query }}" placeholder="Search tracks" maxlength="120" />
-      </label>
-      <label>Game mode
-        <select name="mode">
-          <option value="">Any mode</option>
-          {% for key, label in mode_labels.items() %}
-            <option value="{{ key }}"{% if mode == key %} selected{% endif %}>{{ label }}</option>
+    <section aria-labelledby="track-catalog-heading">
+      <div class="track-catalog-head">
+        <h2 id="track-catalog-heading">Find a track</h2>
+        <p>Track data comes from <a href="https://github.com/dowlle/ctr-track-registry" rel="noopener noreferrer">dowlle/ctr-track-registry</a>.</p>
+      </div>
+      <form class="track-toolbar" action="/ctr/tracks" method="get" role="search" aria-label="Filter custom tracks">
+        <div class="track-controls">
+          <label class="track-field track-field-search"><span>Title or author</span>
+            <input type="search" name="q" value="{{ query }}" placeholder="Track or author name…" maxlength="120" />
+          </label>
+          <label class="track-field"><span>Game mode</span>
+            <select name="mode">
+              <option value="">Any mode</option>
+              {% for key, label in mode_labels.items() %}
+                <option value="{{ key }}"{% if mode == key %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="track-field"><span>Source</span>
+            <select name="source">
+              <option value="">Any source</option>
+              {% for key, label in source_labels.items() %}
+                <option value="{{ key }}"{% if source == key %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="track-field"><span>Custom AP boxes</span>
+            <select name="custom_ap_boxes">
+              <option value="">Any coverage</option>
+              <option value="1"{% if custom_ap_boxes %} selected{% endif %}>Documented placements</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" type="submit">Apply filters</button>
+        </div>
+        {% if query or mode or source or custom_ap_boxes %}
+          <ul class="track-active" aria-label="Active filters">
+            {% if query %}<li><a href="{{ url_for('ctr.ctr_tracks', mode=mode or None, source=source or None, custom_ap_boxes=custom_ap_boxes or None) }}" title="Remove this filter">Title or author: {{ query }} <span aria-hidden="true">×</span></a></li>{% endif %}
+            {% if mode %}<li><a href="{{ url_for('ctr.ctr_tracks', q=query or None, source=source or None, custom_ap_boxes=custom_ap_boxes or None) }}" title="Remove this filter">Game mode: {{ mode_labels[mode] }} <span aria-hidden="true">×</span></a></li>{% endif %}
+            {% if source %}<li><a href="{{ url_for('ctr.ctr_tracks', q=query or None, mode=mode or None, custom_ap_boxes=custom_ap_boxes or None) }}" title="Remove this filter">Source: {{ source_labels[source] }} <span aria-hidden="true">×</span></a></li>{% endif %}
+            {% if custom_ap_boxes %}<li><a href="{{ url_for('ctr.ctr_tracks', q=query or None, mode=mode or None, source=source or None) }}" title="Remove this filter">Custom AP boxes: documented <span aria-hidden="true">×</span></a></li>{% endif %}
+            <li><a class="track-clear" href="/ctr/tracks">Clear filters</a></li>
+          </ul>
+        {% endif %}
+      </form>
+      <p class="track-count" role="status">{{ tracks|length }} {{ "track" if tracks|length == 1 else "tracks" }} found</p>
+      {% if tracks %}
+        <ul class="track-grid">
+          {% for track in tracks %}
+            {% set kinds = namespace(labels=[]) %}
+            {% for rev in track.revisions %}{% for src in rev.sources %}{% set label = source_labels.get(src.kind) %}{% if label and label not in kinds.labels %}{% set kinds.labels = kinds.labels + [label] %}{% endif %}{% endfor %}{% endfor %}
+            <li>
+              <article class="track-card">
+                <header>
+                  <h3><a href="{{ url_for('ctr.ctr_track', track_key=track.track_key) }}">{{ track.display_title }}</a></h3>
+                  {% if track.credits %}<p class="track-card-credit">{{ track.credits|map(attribute="name")|unique|join(", ") }}</p>{% endif %}
+                </header>
+                <dl class="track-meta">
+                  {% if track.newest %}<div><dt>Newest version</dt><dd>{{ track.newest }}</dd></div>{% endif %}
+                  <div><dt>Versions</dt><dd>{{ track.revisions|length }}</dd></div>
+                  {% if kinds.labels %}<div><dt>Source</dt><dd>{{ kinds.labels|join(", ") }}</dd></div>{% endif %}
+                </dl>
+                {{ mode_badges(track.modes) }}
+                {% if track.box_revisions %}
+                  <ul class="track-box-versions" aria-label="Versions with custom AP boxes">
+                    {% for rev in track.box_revisions %}
+                      <li>{{ rev.revision }} · {{ box_coverage(rev.custom_ap_boxes) }}</li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+                <div class="track-card-actions">
+                  <a class="btn" href="{{ url_for('ctr.ctr_track', track_key=track.track_key) }}" aria-label="View details for {{ track.display_title }}">View details</a>
+                  {% if track.saphi_url %}<a class="btn btn-sm" href="{{ track.saphi_url }}" rel="noopener noreferrer" aria-label="{{ track.display_title }} on Project Saphi">Project Saphi</a>{% endif %}
+                </div>
+              </article>
+            </li>
           {% endfor %}
-        </select>
-      </label>
-      <label>Source
-        <select name="source">
-          <option value="">Any source</option>
-          {% for key, label in source_labels.items() %}
-            <option value="{{ key }}"{% if source == key %} selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label>Custom AP boxes
-        <select name="custom_ap_boxes">
-          <option value="">Any coverage</option>
-          <option value="1"{% if custom_ap_boxes %} selected{% endif %}>Documented placements</option>
-        </select>
-      </label>
-      <button class="btn btn-primary" type="submit">Apply filters</button>
-    </form>
-    <div class="track-results">
-      <p>{{ tracks|length }} {{ "track" if tracks|length == 1 else "tracks" }}</p>
-      {% if query or mode or source or custom_ap_boxes %}<a href="/ctr/tracks">Clear filters</a>{% endif %}
-    </div>
-    {% if tracks %}
-      <ul class="track-grid">
-        {% for track in tracks %}
-          <li class="track-card surface">
-            <h2><a href="{{ url_for('ctr.ctr_track', track_key=track.track_key) }}">{{ track.display_title }}</a></h2>
-            {% if track.credits %}<p>{{ track.credits|map(attribute="name")|unique|join(", ") }}</p>{% endif %}
-            {% if track.newest %}<p>Newest version {{ track.newest }}</p>{% endif %}
-            {{ mode_badges(track.modes) }}
-            {% if track.box_revisions %}
-              <ul class="track-box-versions" aria-label="Versions with custom AP boxes">
-                {% for rev in track.box_revisions %}
-                  <li>{{ rev.revision }} · {{ box_coverage(rev.custom_ap_boxes) }}</li>
-                {% endfor %}
-              </ul>
-            {% endif %}
-          </li>
-        {% endfor %}
-      </ul>
-    {% else %}
-      <p>No tracks match these filters.</p>
-    {% endif %}
+        </ul>
+      {% else %}
+        <p class="track-empty">No tracks match these filters. <a href="/ctr/tracks">Clear filters</a></p>
+      {% endif %}
+    </section>
     {% if unmatched %}
-      <details class="track-unmatched surface">
+      <details class="track-unmatched">
         <summary>{{ unmatched_count }} patch {{ "slot" if unmatched_count == 1 else "slots" }} without a matching track version</summary>
         <p>These slots have no measured modes in the registry.</p>
         <ul class="track-sources">
