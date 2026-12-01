@@ -1,5 +1,5 @@
 {% extends "ctr/tracks-base.html" %}
-{% from "ctr/tracks-base.html" import mode_badges with context %}
+{% from "ctr/tracks-base.html" import mode_badges, box_coverage, box_coverage_note with context %}
 {% block track_content %}
   <a href="/ctr/tracks">All custom tracks</a>
   {% if unavailable %}
@@ -10,6 +10,7 @@
       <h1>{{ track.display_title }}</h1>
       {% if track.saphi_url %}<p><a href="{{ track.saphi_url }}">Track page on Project Saphi</a></p>{% endif %}
       {% if track.state == "source-unavailable" %}<p>The registry marks this track’s source as unavailable.</p>{% endif %}
+      {{ box_coverage_note(registry_commit) }}
     </header>
     {% if track.credits %}
       <h2>Credits</h2>
@@ -24,6 +25,11 @@
         <section class="track-card surface">
           <h3>{{ rev.revision }}</h3>
           {{ mode_badges(rev.modes) }}
+          {% if rev.custom_ap_boxes %}
+            <p>{{ box_coverage(rev.custom_ap_boxes) }}</p>
+          {% else %}
+            <p>No custom AP box placements documented.</p>
+          {% endif %}
           {% if rev.sources %}
             <ul class="track-sources" aria-label="Sources">
               {% for source in rev.sources %}

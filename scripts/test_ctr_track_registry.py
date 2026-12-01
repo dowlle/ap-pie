@@ -47,6 +47,31 @@ class TrackRegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             make_catalog(self.commit, self.registry, {**self.sources, "schema_version": True})
 
+    def test_api_exposes_only_valid_revision_box_coverage(self):
+        app = Flask(__name__)
+        app.register_blueprint(bp)
+        with patch("api.ctr.registry_cache", RegistryCache(load=self.catalog)):
+            response = app.test_client().get("/api/ctr/tracks")
+        self.assertEqual(response.status_code, 200)
+        copper, quartz, slate = response.get_json()["tracks"]
+        newest, saphi, patch_revision = copper["revisions"]
+        self.assertNotIn("custom_ap_boxes", newest)
+        self.assertNotIn("custom_ap_boxes", saphi)
+        self.assertEqual(patch_revision["custom_ap_boxes"], {"kind": "partial", "count": 1})
+        self.assertNotIn("custom_ap_boxes", quartz["revisions"][0])
+        self.assertEqual(slate["revisions"][0]["custom_ap_boxes"], {"kind": "layout", "count": 14})
+        self.assertNotIn("custom_ap_boxes", copper)
+
+    def test_malformed_box_metadata_does_not_invalidate_the_catalog(self):
+        revision = self.registry["tracks"][0]["revisions"][0]
+        for value in (None, [], "layout", {}, {"kind": "layout"}, {"count": 1},
+                      {"kind": [], "count": 1}, {"kind": "weapon", "count": 1},
+                      *({"kind": "layout", "count": count} for count in (True, 1.0, "1", 0, -1))):
+            with self.subTest(value=value):
+                revision["custom_ap_boxes"] = value
+                normalized = self.catalog()["tracks"][0]["revisions"][1]
+                self.assertNotIn("custom_ap_boxes", normalized)
+
     def test_bad_publication_link_is_omitted(self):
         self.sources["patches"][0]["source_url"] = "javascript:alert(1)"
         patch_source = self.catalog()["tracks"][0]["revisions"][2]["sources"][0]

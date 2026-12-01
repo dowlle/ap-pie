@@ -6,13 +6,22 @@
   </ul>
   {% else %}<p>Not measured yet</p>{% endif %}
 {% endmacro %}
+{% macro box_coverage(boxes) -%}
+  {{ "Partial AP box placements" if boxes.kind == "partial" else "Custom AP box layout" }}
+  ({{ boxes.count }} authored {{ "position" if boxes.count == 1 else "positions" }})
+{%- endmacro %}
+{% macro box_coverage_note(commit) %}
+  {% if commit %}
+    <p>AP box coverage comes from this <a href="https://github.com/dowlle/ctr-track-registry/tree/{{ commit }}">registry snapshot</a> and can include placements from APWorld development builds. Each count is a pool of authored positions. A seed may use fewer of those positions.</p>
+  {% endif %}
+{% endmacro %}
 {% block head_extra %}
   <style>
     .track-heading { margin: 0.75rem 0 1.4rem; }
     .track-heading h1 { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
     .track-heading p { max-width: 42rem; }
     .track-filters {
-      display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.25fr) minmax(0, 1.15fr) auto;
+      display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) auto;
       align-items: end; gap: 0.85rem;
     }
     .track-filters label { display: grid; gap: 0.3rem; font-weight: 600; color: var(--text-h); }
@@ -23,7 +32,7 @@
     .track-filters button { min-height: 2.75rem; }
     .track-results { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 1.35rem 0 0.65rem; }
     .track-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
-    .track-grid, .track-modes, .track-sources, .track-credits { list-style: none; }
+    .track-grid, .track-modes, .track-sources, .track-credits, .track-box-versions { list-style: none; }
     .track-card { display: grid; align-content: start; gap: 0.45rem; overflow-wrap: anywhere; }
     .track-card h2, .track-card h3 { margin: 0; line-height: 1.25; }
     .track-card h3 { color: var(--text-h); }
@@ -43,7 +52,8 @@
     @media (max-width: 800px) {
       .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .track-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-      .track-filters label:first-child, .track-filters button { grid-column: 1 / -1; }
+      .track-filters label:first-child, .track-filters label:last-of-type { grid-column: 1 / -1; }
+      .track-filters button { grid-column: 1 / -1; }
     }
     @media (max-width: 520px) {
       .track-grid, .track-versions { grid-template-columns: minmax(0, 1fr); }
