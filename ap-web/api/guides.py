@@ -324,7 +324,7 @@ GUIDES: list[dict[str, str]] = [
             "connected to your multiworld room."
         ),
         "published": "2026-07-22",
-        "updated": "2026-09-25",
+        "updated": "2026-12-02",
         "project": "ctr",
         "kicker": "Randomizer",
         "featured": True,
