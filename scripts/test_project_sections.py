@@ -162,9 +162,10 @@ class ProjectSectionsTest(unittest.TestCase):
         alpha_path = "/ctr/releases/0-3-0"
         prerelease = "https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1"
         overview = self.get("/ctr/releases").get_data(as_text=True)
-        # 0.2.4 stays the main version: the stable list comes first, the alpha is one line after it.
+        # The test build is the first row of the list; 0.2.4 stays the current stable release below it.
         main = overview[overview.index('<h1>'):]
-        self.assertLess(main.index('href="/ctr/releases/0-2-4"'), main.index('href="' + alpha_path + '"'))
+        self.assertLess(main.index('href="' + alpha_path + '"'), main.index('href="/ctr/releases/0-2-4"'))
+        self.assertLess(main.index('class="release-list"'), main.index('href="' + alpha_path + '"'))
         self.assertNotIn("<h2>Test build</h2>", overview)
         self.assertIn("0.3.0 beta 1", overview)
         self.assertIn("test build", overview)
