@@ -9,7 +9,7 @@
 
 ## 0.3.0-beta1
 
-This is the first 0.3.0 beta. The changes here are since alpha7. Use the beta1 client and beta1 APWorld together for new seeds. Keep v0.2.4 for rooms generated with 0.2.x. [Setup instructions for this build](https://github.com/dowlle/ctr-native-ap/blob/SETUP_COMMIT/SETUP.md)
+This is the first 0.3.0 beta. The changes here are since alpha7. Use the beta1 client and beta1 APWorld together for new seeds. Keep v0.2.4 for rooms generated with 0.2.x. [Setup instructions for this build](https://github.com/dowlle/ctr-native-ap/blob/fe8785259f6258516773fb4e64176f29e3cee3ab/SETUP.md)
 
 Report beta issues in Appie's Games on Discord, linked at the top of this page. Include your platform, room or YAML, and what happened.
 
