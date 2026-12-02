@@ -157,21 +157,21 @@ class ProjectSectionsTest(unittest.TestCase):
                 self.assertLess(header.index(">YAML Builder</a>"), header.index(community))
                 self.assertLess(header.index(community), header.index(f">{auth_label}</a>"))
 
-    def test_alpha_notes_are_separate_from_stable_release(self) -> None:
-        alpha_path = "/ctr/releases/0-3-0"
+    def test_beta_notes_cover_changes_since_stable_release(self) -> None:
+        beta_path = "/ctr/releases/0-3-0"
         prerelease = "https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1"
         overview = self.get("/ctr/releases").get_data(as_text=True)
         # The test build is the first row of the list; 0.2.4 stays the current stable release below it.
         main = overview[overview.index('<h1>'):]
-        self.assertLess(main.index('href="' + alpha_path + '"'), main.index('href="/ctr/releases/0-2-4"'))
-        self.assertLess(main.index('class="release-list"'), main.index('href="' + alpha_path + '"'))
+        self.assertLess(main.index('href="' + beta_path + '"'), main.index('href="/ctr/releases/0-2-4"'))
+        self.assertLess(main.index('class="release-list"'), main.index('href="' + beta_path + '"'))
         self.assertNotIn("<h2>Test build</h2>", overview)
         self.assertIn("0.3.0 beta 1", overview)
         self.assertIn("test build", overview)
         self.assertIn('href="' + prerelease + '"', overview)
         self.assertIn("The current stable release is 0.2.4", overview)
         landing = self.get("/ctr").get_data(as_text=True)
-        self.assertIn('href="' + alpha_path + '">0.3.0 beta 1</a> is out as a test build', landing)
+        self.assertIn('href="' + beta_path + '">0.3.0 beta 1</a> is out as a test build', landing)
         self.assertEqual(ctr.RELEASE_HISTORY[0]["version"], "0.2.4")
         self.assertEqual(ctr.STABLE["version"], "0.2.4")
         self.assertEqual(ctr.KEPT_VERSIONS[0], "0.2.4")
@@ -182,40 +182,55 @@ class ProjectSectionsTest(unittest.TestCase):
         self.assertIn('href="/yaml-builder/ctr?version=0.2.4"', download_page)
         self.assertNotIn('href="/yaml-builder/ctr?version=0.3.0"', download_page)
 
-        response = self.get(alpha_path)
+        response = self.get(beta_path)
         self.assertEqual(response.status_code, 200)
         notes = response.get_data(as_text=True)
         self.assertIn("This is beta 1 of 0.3.0, a test build", notes)
         self.assertIn("v0.2.4 is still the stable version", notes)
         self.assertIn("GitHub release 0.3.0-beta1", notes)
         self.assertIn('href="' + prerelease + '"', notes)
-        self.assertNotIn('href="/yaml-builder/ctr?version=0.3.0"', notes)
+        self.assertIn('href="/yaml-builder/ctr?version=0.3.0-beta1"', notes)
+        self.assertIn('href="/ctr/setup"', notes)
+        self.assertIn("<h1>What changed from 0.2.4 to 0.3.0 beta 1?</h1>", notes)
+        self.assertIn("Beta 1 test build notes", notes)
         self.assertNotIn("<!--", notes)
         self.assertNotIn("[Check", notes)
         self.assertNotIn("[Rewrite", notes)
         self.assertNotIn("Moving from a 0.2.4 YAML", notes)
         self.assertNotIn("What I tested", notes)
-        self.assertLess(notes.index('id="030-beta1"'), notes.index('id="alpha-7"'))
-        self.assertLess(notes.index('id="alpha-7"'), notes.index('id="alpha-6"'))
+        headings = re.findall(r'<h2 id="([^"]+)"', notes)
+        self.assertEqual(headings, [
+            "discord", "before-you-update", "one-generator-and-the-new-yaml",
+            "custom-tracks", "adventure-saves-and-play-solo", "new-checks-and-options",
+            "bosses-and-the-final-race", "wumpa-shop-items-and-traps", "deathlink",
+            "tracker-pads-and-menus", "fixes", "updates-and-verifying-your-download",
+            "known-limitations", "thanks", "found-a-problem",
+        ])
+        for fragment in ("030-beta1", "alpha-7", "new-in-alpha-3", "verifying-your-download"):
+            self.assertEqual(notes.count(f'id="{fragment}"'), 1)
+            self.assertNotIn(f'href="#{fragment}"', notes)
         self.assertIn("accepted and ignored", notes)
         self.assertNotIn("Turn on <code>track_fill</code>", notes)
         self.assertIn("seeds with a very large custom track pool", notes)
-        self.assertLess(notes.index('id="alpha-6"'), notes.index('id="alpha-5"'))
+        self.assertIn("one to four local CTR slots", notes)
+        self.assertIn("Quick, Standard, Full Adventure and Trophy Hunt", notes)
+        self.assertIn("Finish existing 0.2.x rooms on v0.2.4.", notes)
+        self.assertIn("11 unsigned assets", notes)
+        self.assertIn("newer stable releases with a valid signed manifest", notes)
+        self.assertIn("sha256sum -c", notes)
+        self.assertIn("Get-FileHash", notes)
         self.assertIn("787 spots", notes)
         self.assertNotIn("Tizi Madness: with shortcut knowledge on hard", notes)
-        self.assertEqual(notes.count("99 options"), 2)
-        self.assertNotIn("but podium places, lap checks, perfect relic races, cup rewards", notes)
-        self.assertIn('id="alpha-4"', notes)
+        self.assertEqual(notes.count("99 options"), 1)
         self.assertIn("Crate / Fruit Numbers", notes)
         self.assertNotIn("North Pole can have broken trees", notes)
-        self.assertIn('id="new-in-alpha-3"', notes)
         self.assertIn("item_box_count", notes)
         # The shared Discord section renders once; the page file does not repeat it.
         self.assertEqual(notes.count(">Discord</h2>"), 1)
         self.assertIn("trap_display", notes)
         self.assertIn("wumpa_shop_logic_scale", notes)
         self.assertNotIn("\u2014", notes)
-        self.assertIn(f"{config.PUBLIC_BASE_URL}{alpha_path}", self.get("/sitemap.xml").get_data(as_text=True))
+        self.assertIn(f"{config.PUBLIC_BASE_URL}{beta_path}", self.get("/sitemap.xml").get_data(as_text=True))
 
     def test_older_versions_stay_downloadable_after_a_new_stable(self) -> None:
         # 0.2.4 is stable today; 0.2.3, 0.2.2, 0.2.1 and 0.2.0 stay downloadable under "Older versions".

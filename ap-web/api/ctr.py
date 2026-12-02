@@ -127,11 +127,11 @@ _REFERENCE_BY_SLUG = {page["slug"]: page for page in REFERENCE_PAGES}
 RELEASE_PAGES: list[dict] = [
     {
         "slug": "0-3-0",
-        "title": "What changed in 0.3.0 beta 1?",
-        "page_title": "CTR Archipelago 0.3.0 beta 1 test build notes",
+        "title": "What changed from 0.2.4 to 0.3.0 beta 1?",
+        "page_title": "CTR Archipelago 0.3.0 beta 1 test build notes since 0.2.4",
         "short_title": "0.3.0 beta 1 notes",
-        "blurb": "Test build notes for one generator, custom tracks, Play Solo, the Wumpa Shop and more.",
-        "description": "CTR Archipelago 0.3.0 beta 1 test build notes. 0.2.4 remains the current stable release.",
+        "blurb": "Changes since 0.2.4 include one generator, custom tracks, Play Solo and the Wumpa Shop.",
+        "description": "Player-facing changes from CTR Archipelago 0.2.4 to the 0.3.0 beta 1 test build. 0.2.4 remains the current stable release.",
         "file": "0-3-0-release-notes.md",
         "published": "2026-11-04",
         "updated": "2026-12-02",
