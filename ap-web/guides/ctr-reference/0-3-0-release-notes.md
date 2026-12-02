@@ -1,11 +1,74 @@
-**[Download 0.3.0 alpha 7](https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-alpha7)** · **[Setup guide](/ctr/setup)**
+**[Download 0.3.0 beta 1](https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1)** · **[Setup guide](/ctr/setup)**
 
-> **This is alpha 7 of 0.3.0, a test build.** v0.2.4 is still the stable version.
-> The alpha doesn't update itself. The in-game updater only offers stable releases, so grab new alphas by hand.
+> **This is beta 1 of 0.3.0, a test build.** v0.2.4 is still the stable version.
+> The in-game updater only offers stable releases, so grab new test builds by hand. Beta 1 can offer 0.3.0 stable once it is available.
 > Use a new folder, and keep your 0.2.4 install as it is.
-> This page grows with each alpha and turns into the 0.3.0 release notes. Coming from alpha 6? Start with [Alpha 7](#alpha-7).
+> This page grows with each test build and turns into the 0.3.0 release notes. Coming from alpha 7? Start with [0.3.0-beta1](#030-beta1).
 
 0.3.0 is the biggest update so far. Every seed now comes from one generator and the YAML is one flat list of options. Custom tracks are part of the game: import them, race them in Arcade, or put up to 132 in a seed. There's also Play Solo, a Wumpa Shop, boss randomization, a bunch of new checks and traps, and an in-game updater for the next release.
+
+## 0.3.0-beta1
+
+This is the first 0.3.0 beta. The changes here are since alpha7. Use the beta1 client and beta1 APWorld together for new seeds. Keep v0.2.4 for rooms generated with 0.2.x. [Setup instructions for this build](https://github.com/dowlle/ctr-native-ap/blob/SETUP_COMMIT/SETUP.md)
+
+Report beta issues in Appie's Games on Discord, linked at the top of this page. Include your platform, room or YAML, and what happened.
+
+### Adventure saves and Play Solo
+
+- Switch rooms by loading a different Adventure save.
+- Play Solo supports up to four CTR slots in one local multiworld. Load a player's Adventure save to play their slot.
+- The save picker shows the selected room. You can hide its server address when streaming.
+- Added Trophy Hunt, a trophy-gated run to 101% with shuffled bosses and more checks.
+- Export a player YAML from Play Solo or export Ready tracks from Custom Tracks.
+- Play Solo keeps both installs when two builds share a track name and version. The picker shows which source each came from.
+- Play Solo tells you what to restore if `ctr.apworld` is missing.
+
+### Custom tracks
+
+- Trophy and Relic Race share a pad on supported split builds. This includes Country Speedway, Cubic Circuit, Nina's Nightmare, Pepsi City, Sunken Sprint, Toasty Terrace and Cortex Vortex.
+- Import Lolo Racing GP 2 again to get the 16 courses with reviewed Relic Race times. For an older Saphi install, use **Update Relic data** when the Library offers it. These updates apply when you make a new room.
+- Added and adjusted custom AP box placements, including Acropolis, Nina's Nightmare and Toasty Terrace. Some layouts now work across versions of a course. Split builds use positions verified for both the race and Relic files.
+- Reviewed extra modes and pickups on supported track versions now apply automatically in new rooms. Arabian Heights Day 1.0.0 gets CTR Challenge, a three-lap Relic Race and four Wumpa crates. Jungle Boogie N-Gage gets two new rows of weapon crates.
+- Placed letters also apply automatically in new rooms. They add CTR Challenges to supported N-Gage builds. This includes Assembly Lane, Out Of Time and Jungle Boogie. The `track_fill` and `placed_track_letters` YAML keys are accepted and ignored, so older YAMLs still load. New exports leave them out.
+- Added the Mask route to the logic for some Toasty Terrace boxes. Yoshi Circuit 1.1.0 needs one Boost for its finish. Some Hot Air Skyway boxes and crates require USF, as do the plateau boxes in N. Gin Labs.
+- Coco Park 2025 uses the Coco Park theme. Updated the credits for Cubic Circuit and Cortex Vortex music.
+- Track downloads now honor withdrawals even if the course is still listed on Saphi. When a room needs a withdrawn file, This Seed shows the reason and source.
+
+### Tracker and menus
+
+- Move directly between tracker cards with the D-pad. Check the tracker for shop slots, numbered AP boxes, letters, crystals and cup routes.
+- The tracker counts items granted by the server, explains more locked races and can mark partly reachable pads in orange. Closed pads stay off the green map dots.
+- The spoiler log lists warp pad and boss garage requirements again, including hub Keys and second-stage locks.
+- Garage open notices wait until you can enter the garage.
+- Added a DeathLink settings page. Connection shows the live room separately from saved settings.
+- Long track names fit on warp pads and race banners. N. Sanity Beach is first in Travel, and the AP speed readout is gone from the race HUD.
+
+### Shop and generation
+
+- Turn on Shop Trap Items to let the Wumpa Shop disguise traps.
+- The APWorld honors standard Archipelago starting inventory, including CTR items missing from the seed's pool.
+- CTR accepts Archipelago's fill result when only surplus items are left.
+- Fixed rare generation failures where a shuffled Key used the last Tiny Tiger check or a start in Rampage Ruins had no way out.
+- With the Oxide 1 filler option, checks you can only reach through the first Oxide race hold Wumpa Fruit.
+
+### Client fixes
+
+- Fixed a hub crash during warp pad updates.
+- Fixed black wedges from distant kart tyres and incorrect sizing when the game starts maximized.
+- Beta1 can offer the 0.3.0 stable update once it is available.
+
+### Known limitations
+
+- Generation can fail on rare seeds with a very large custom track pool (one known case with 132 tracks). Rerolling the seed works.
+- A track can have different modes in different revisions. Check the version you installed. If Relic Race is missing, choose an edition with reviewed Relic data and make a new room with it. Existing rooms use the files and modes they were generated with.
+- Space Labs 1.2.4's race build fails the client's file validation. Use its separate Time Trial build for Time Trial or choose a different course for an Adventure seed.
+- Project Saphi downloads can hit rate limits. Give the service a minute if the client says it is busy.
+
+### What to test
+
+- Save and resume an Adventure connected to a hosted room. If you have a local multiworld, try switching between two players' saves.
+- Re-import a patch or update an older Library install, then pick the updated edition in Play Solo and try its Relic Race.
+- Queue missing custom tracks for a hosted room, then try the modes on a track with split builds.
 
 ## Alpha 7
 
@@ -25,17 +88,6 @@ Alpha 7 is a small release from `main`. It adds many more AP box spots to the re
 ### Fixed
 
 - Tizi Madness is left out of every seed at every shortcut knowledge level, and Play Solo leaves it out of the new-seed picker and the YAML export. Part of Papu's Pyramid is closed off on this track, so the checks beyond the closure could not be reached. Renaming the track does not bring it back.
-
-### Known issues
-
-- Custom tracks that aren't registered yet, like Nina's Nightmare and Acropolis, sit in a generic slot and get no crate or Wumpa fruit checks.
-- Some retail box spots are held back until they are checked by driving, so a few tracks have fewer than 50.
-- Lots of Saphi tracks are Time Trial only, so they can't be used in a seed yet.
-- Time Trial only tracks can't be raced in Arcade with recorded AI laps yet.
-- The tracker's CHECKS page doesn't give AP boxes, letters, crystals or shop slots their own rows yet; they only show as counts.
-- Sunset Vista can run slowly on Steam Deck.
-- Baby T Park's CTR Challenge may still play Roo's Tubes instead of its own music. That report is still open.
-- Some unusual YAMLs still fail to generate. Send me the YAML if it keeps happening.
 
 ## Alpha 6
 

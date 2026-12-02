@@ -59,7 +59,7 @@ The easiest way is the browser builder: **[open the CTR YAML Builder](/yaml-buil
 
 You can also start from the [template YAML published as a separate release asset](/ctr/download/template) and edit it by hand if you would rather; [Setting up your YAML](/guides/setting-up-your-yaml) explains the format in depth. Use the template that matches the CTR APWorld version your host is generating with. The [setup guide on GitHub](https://github.com/dowlle/ctr-native-ap/blob/main/SETUP.md) has the full details.
 
-A dedicated CTR 0.2.0 YAML explanation video is coming soon. Until then, the [0.2.0 Builder](/yaml-builder/ctr?version=0.2.0), its option help and [What can be randomized?](/ctr/reference/randomized-content) cover the available settings.
+A dedicated CTR 0.2.0 YAML explanation video is coming soon. Until then, the [0.2.4 Builder](/yaml-builder/ctr?version=0.2.4), its option help and [What can be randomized?](/ctr/reference/randomized-content) cover the available settings.
 
 ## When something goes wrong
 

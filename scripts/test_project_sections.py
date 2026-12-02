@@ -160,13 +160,13 @@ class ProjectSectionsTest(unittest.TestCase):
 
     def test_alpha_notes_are_separate_from_stable_release(self) -> None:
         alpha_path = "/ctr/releases/0-3-0"
-        prerelease = "https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-alpha7"
+        prerelease = "https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1"
         overview = self.get("/ctr/releases").get_data(as_text=True)
         # 0.2.4 stays the main version: the stable list comes first, the alpha is one line after it.
         main = overview[overview.index('<h1>'):]
         self.assertLess(main.index('href="/ctr/releases/0-2-4"'), main.index('href="' + alpha_path + '"'))
         self.assertNotIn("<h2>Test build</h2>", overview)
-        self.assertIn("0.3.0 alpha 7", overview)
+        self.assertIn("0.3.0 beta 1", overview)
         self.assertIn("test build", overview)
         self.assertIn('href="' + prerelease + '"', overview)
         self.assertIn("The current stable release is 0.2.4", overview)
@@ -183,7 +183,7 @@ class ProjectSectionsTest(unittest.TestCase):
         response = self.get(alpha_path)
         self.assertEqual(response.status_code, 200)
         notes = response.get_data(as_text=True)
-        self.assertIn("This is alpha 7 of 0.3.0, a test build", notes)
+        self.assertIn("This is beta 1 of 0.3.0, a test build", notes)
         self.assertIn("v0.2.4 is still the stable version", notes)
         self.assertIn('href="' + prerelease + '"', notes)
         self.assertNotIn('href="/yaml-builder/ctr?version=0.3.0"', notes)
@@ -192,7 +192,11 @@ class ProjectSectionsTest(unittest.TestCase):
         self.assertNotIn("[Rewrite", notes)
         self.assertNotIn("Moving from a 0.2.4 YAML", notes)
         self.assertNotIn("What I tested", notes)
+        self.assertLess(notes.index('id="030-beta1"'), notes.index('id="alpha-7"'))
         self.assertLess(notes.index('id="alpha-7"'), notes.index('id="alpha-6"'))
+        self.assertIn("accepted and ignored", notes)
+        self.assertNotIn("Turn on <code>track_fill</code>", notes)
+        self.assertIn("seeds with a very large custom track pool", notes)
         self.assertLess(notes.index('id="alpha-6"'), notes.index('id="alpha-5"'))
         self.assertIn("787 spots", notes)
         self.assertNotIn("Tizi Madness: with shortcut knowledge on hard", notes)
