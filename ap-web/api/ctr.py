@@ -78,7 +78,7 @@ def older_versions() -> list[str]:
 PRERELEASE: dict | None = None
 
 # Bump when page content materially changes; feeds the sitemap lastmod.
-PAGES_UPDATED = "2026-11-04"
+PAGES_UPDATED = "2026-12-02"
 
 REFERENCE_PAGES: list[dict] = [
     {
@@ -127,17 +127,17 @@ _REFERENCE_BY_SLUG = {page["slug"]: page for page in REFERENCE_PAGES}
 RELEASE_PAGES: list[dict] = [
     {
         "slug": "0-3-0",
-        "title": "What changed in 0.3.0 alpha 7?",
-        "page_title": "CTR Archipelago 0.3.0 alpha 7 test build notes",
-        "short_title": "0.3.0 alpha 7 notes",
+        "title": "What changed in 0.3.0 beta 1?",
+        "page_title": "CTR Archipelago 0.3.0 beta 1 test build notes",
+        "short_title": "0.3.0 beta 1 notes",
         "blurb": "Test build notes for one generator, custom tracks, Play Solo, the Wumpa Shop and more.",
-        "description": "CTR Archipelago 0.3.0 alpha 7 test build notes. 0.2.4 remains the current stable release.",
+        "description": "CTR Archipelago 0.3.0 beta 1 test build notes. 0.2.4 remains the current stable release.",
         "file": "0-3-0-release-notes.md",
         "published": "2026-11-04",
-        "updated": "2026-11-24",
-        "verified_against": "0.3.0-alpha7",
-        "status_label": "Alpha 7 test build notes",
-        "github_release": "https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-alpha7",
+        "updated": "2026-12-02",
+        "verified_against": "0.3.0-beta1",
+        "status_label": "Beta 1 test build notes",
+        "github_release": "https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1",
     },
     {
         "slug": "0-2-4",
@@ -220,10 +220,10 @@ RELEASE_REDIRECTS = {"0-2-0-release-notes": "/ctr/releases/0-2-0"}
 # published; drop it and bump STABLE when the release goes out.
 _GITHUB_RELEASES = "https://github.com/dowlle/ctr-native-ap/releases"
 TEST_BUILD: dict = {
-    "version": "0.3.0 alpha 7",
-    "date": "2026-11-24",
+    "version": "0.3.0 beta 1",
+    "date": "2026-12-02",
     "notes": "/ctr/releases/0-3-0",
-    "download": f"{_GITHUB_RELEASES}/tag/v0.3.0-alpha7",
+    "download": f"{_GITHUB_RELEASES}/tag/v0.3.0-beta1",
     "summary": "One generator and a flat YAML, custom tracks, Play Solo, Wumpa Shop, boss randomization, new checks and traps, in-game updater.",
 }
 RELEASE_HISTORY: list[dict] = [
@@ -703,7 +703,7 @@ def ctr_releases_index() -> str:
     )
     title = "CTR Archipelago releases | Archipelago Pie"
     description = (
-        "CTR Archipelago 0.3.0 alpha 7 test build notes and every stable release, "
+        "CTR Archipelago 0.3.0 beta 1 test build notes and every stable release, "
         f"through the current stable {STABLE['version']}."
     )
     canonical_url = _canonical("/ctr/releases")
