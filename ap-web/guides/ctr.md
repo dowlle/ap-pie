@@ -57,8 +57,6 @@ Open **Options > Connection** and enter the room address in **Server**, your exa
 
 On Steam Deck, add the game to Steam and launch it from Gaming Mode. Selecting a connection field opens the on-screen keyboard. See the Steam Input instructions for [0.2.4](https://github.com/dowlle/ctr-native-ap/blob/v0.2.4/SETUP.md#optional-controllers-and-steam-input) or [beta 1](https://github.com/dowlle/ctr-native-ap/blob/v0.3.0-beta1/SETUP.md#optional-controllers-and-steam-input).
 
-**Steam Deck fullscreen:** if turning on Fullscreen causes heavy lag, leave it off and use the default windowed setting. This is a known issue tracked in [#260](https://github.com/dowlle/ctr-native-ap/issues/260).
-
 ## Your YAML
 
 Skip this section if your room is already generated. A YAML is how you pick your own settings while the host is still collecting players for a new game.
