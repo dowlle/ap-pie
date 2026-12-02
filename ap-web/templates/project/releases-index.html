@@ -6,19 +6,27 @@
     .release-version { color: var(--text-h); font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; }
     .release-date { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-muted); }
     .release-summary { grid-column: 2 / 3; color: var(--text-muted); margin: 0; }
-    .release-list a { grid-column: 3; grid-row: 1 / span 2; white-space: nowrap; }
+    .release-list li > a { grid-column: 3; grid-row: 1 / span 2; white-space: nowrap; }
     @media (max-width: 560px) {
       .release-list li { grid-template-columns: 1fr auto; }
       .release-summary { grid-column: 1 / -1; }
-      .release-list a { grid-column: 1 / -1; grid-row: auto; }
+      .release-list li > a { grid-column: 1 / -1; grid-row: auto; }
     }
   </style>
 {% endblock %}
 {% block main %}
   <h1>{{ releases_heading }}</h1>
   {% if releases_top_html %}<div class="guide-body">{{ releases_top_html|safe }}</div>{% endif %}
-  <p class="guide-lede">{% if releases_lede_html %}{{ releases_lede_html|safe }}{% else %}Every stable release, newest first. The current stable release is {{ stable.version }}; get it from the <a href="{{ download_path }}">download page</a>.{% endif %}</p>
+  <p class="guide-lede">{% if releases_lede_html %}{{ releases_lede_html|safe }}{% else %}{% if test_build %}The latest test build, then every stable release, newest first.{% else %}Every stable release, newest first.{% endif %} The current stable release is {{ stable.version }}; get it from the <a href="{{ download_path }}">download page</a>.{% endif %}</p>
   <ul class="release-list">
+    {% if test_build %}
+    <li>
+      <span class="release-version">{{ test_build.version }}</span>
+      <span class="release-date">{% if test_build.date %}<time datetime="{{ test_build.date }}">{{ test_build.date }}</time> · {% endif %}test build</span>
+      <p class="release-summary">{{ test_build.summary }} Use it only if you are helping to test. <a href="{{ test_build.download }}" rel="noopener noreferrer">Download on GitHub</a></p>
+      <a href="{{ test_build.notes }}">Test build notes</a>
+    </li>
+    {% endif %}
     {% for release in releases %}
     <li>
       <span class="release-version">{{ release.version }}</span>
@@ -32,9 +40,7 @@
     </li>
     {% endfor %}
   </ul>
-  {% if test_build %}
-  <p>Testing the next version? <a href="{{ test_build.notes }}">{{ test_build.version }}</a> is out as a test build on <a href="{{ test_build.download }}" rel="noopener noreferrer">GitHub</a>. Use it only if you are helping to test.</p>
-  {% elif test_builds_url %}
+  {% if not test_build and test_builds_url %}
   <p>Test builds for the next version are published as pre-releases on <a href="{{ test_builds_url }}" rel="noopener noreferrer">GitHub</a>. Use them only if you are helping to test.</p>
   {% endif %}
   {% if releases_footer_html %}<p>{{ releases_footer_html|safe }}</p>{% endif %}
