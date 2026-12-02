@@ -27,6 +27,7 @@ def _bool_env(name: str, default: bool) -> bool:
 #   3. Apply @requires_feature("name") to the relevant route handlers
 #   4. Read via useFeature("name") in the frontend to hide UI surfaces
 FEATURES: dict[str, bool] = {
+    "ctr_lap_uploads": _bool_env("FEATURE_CTR_LAP_UPLOADS", False),
     # Local Archipelago server-side generation, AP server launch/stop, and
     # APWorld install/management. Disabled by default for YAML collection:
     # hosts collect YAMLs, then download the bundle and run generation
@@ -47,6 +48,10 @@ FEATURES: dict[str, bool] = {
         os.environ.get("AP_DEPLOYMENT_LABEL", "") == "beta"
     ),
 }
+
+CTR_LAP_SPOOL = os.environ.get("AP_CTR_LAP_SPOOL", "")
+CTR_LAP_HMAC_KEY = os.environ.get("AP_CTR_LAP_HMAC_KEY", "")
+CTR_LAP_REVIEWERS = frozenset(filter(None, (value.strip() for value in os.environ.get("AP_CTR_LAP_REVIEWERS", "").split(","))))
 
 # Open-room abuse ceilings. When FEATURE_OPEN_ROOM_CREATION is enabled, every
 # non-admin host uses these limits. Deleting an old room frees quota.
