@@ -13,7 +13,7 @@ Use the CTR version your host specifies.
 **0.3.0 beta 1 (test build for new rooms).** [Download beta 1 on GitHub](https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1) · [Beta 1 YAML Builder](/yaml-builder/ctr?version=0.3.0-beta1) · [Beta 1 release notes](/ctr/releases/0-3-0)
 
 - **Your room is already generated:** you only need the matching client, your disc image and the connection details from the host.
-- **Your host is collecting players:** use the matching YAML Builder above to make a file with your player name and settings. Send it to your host before generation.
+- **Your host is collecting players:** select the host's version in the [CTR YAML Builder](/yaml-builder/ctr) and make a file with your player name and settings. Send it to your host before generation.
 - **You are generating or hosting:** get the client and `ctr.apworld` from the same release and collect YAMLs made for it. Get the [stable APWorld](/ctr/download/apworld) or find `ctr.apworld` in the [beta 1 release assets](https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1). The [hosting guide](/guides/hosting-a-multiworld) walks through installing the APWorld, generating and running the room.
 - **You are already playing:** [How CTR Archipelago works](/ctr/reference) explains [warp-pad requirements](/ctr/reference/warp-pads), [progression and kart upgrades](/ctr/reference/progression) and where to find every [AP box](/ctr/reference/ap-boxes).
 
