@@ -6,20 +6,24 @@ New to Archipelago itself? Read [Getting started with Archipelago](/guides/getti
 
 ## Choose your next step
 
-- **Your room is already generated:** follow the installation and connection steps below. You need the game client, your disc image and the connection details from the host.
-- **Your host is collecting players:** make a [0.2.4 YAML](/yaml-builder/ctr?version=0.2.4), the file containing your player name and settings, and send it to them before generation.
-- **You are generating or hosting:** install the matching [APWorld](/ctr/download/apworld), the package that adds CTR to Archipelago, and follow the [hosting guide](/guides/hosting-a-multiworld). Players joining your room do not need to install this package themselves.
+Use the CTR version your host specifies.
+
+**0.2.4 (stable).** [Download 0.2.4](/ctr/download) · [0.2.4 YAML Builder](/yaml-builder/ctr?version=0.2.4) · [0.2.4 release notes](/ctr/releases/0-2-4)
+
+**0.3.0 beta 1 (test build for new rooms).** [Download beta 1 on GitHub](https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1) · [Beta 1 YAML Builder](/yaml-builder/ctr?version=0.3.0-beta1) · [Beta 1 release notes](/ctr/releases/0-3-0)
+
+- **Your room is already generated:** you only need the matching client, your disc image and the connection details from the host.
+- **Your host is collecting players:** use the matching YAML Builder above to make a file with your player name and settings. Send it to your host before generation.
+- **You are generating or hosting:** get the client and `ctr.apworld` from the same release and collect YAMLs made for it. Get the [stable APWorld](/ctr/download/apworld) or find `ctr.apworld` in the [beta 1 release assets](https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1). The [hosting guide](/guides/hosting-a-multiworld) walks through installing the APWorld, generating and running the room.
 - **You are already playing:** [How CTR Archipelago works](/ctr/reference) explains [warp-pad requirements](/ctr/reference/warp-pads), [progression and kart upgrades](/ctr/reference/progression) and where to find every [AP box](/ctr/reference/ap-boxes).
 
-**Updating an existing install?** Back up its folder, including settings and saves. For a new game, use the matching 0.2.4 client, APWorld and YAML. For an ongoing room, check with the host before updating; older Alpha seeds are not automatically interchangeable with the final release.
+**Trying the beta?** Keep your existing install and back up its settings and saves. Extract beta 1 into a separate folder. Keep using the client that matches any room you already play in.
 
 ## What you need
 
-**0.2.4 is the current stable release.** Read the [full release notes](/ctr/releases/0-2-4) for the new settings, experimental features and remaining testing coverage. Use a matching 0.2.4 client and APWorld when generating a new game, with fresh seeds.
-
 Prefer video? [Watch Appie's CTR setup walkthrough](https://youtu.be/9x63P6JP93E). It predates 0.2.0, so use the current downloads and written instructions alongside it. If you are organizing the multiworld, the [hosting video](https://youtu.be/CpRbyRodayM) and [written hosting guide](/guides/hosting-a-multiworld) cover generation and running the server.
 
-**The game client**, from the [download page](/ctr/download). Download the latest stable release and unzip it into a folder of its own. The raw `.bin` setup needs no Python; `.chd` extraction uses the tools described below.
+Download the client archive for your version and platform. On **Windows**, extract the `.zip`. On **Linux and Steam Deck**, extract the `.tar.gz`. Keep the extracted files together in their own folder.
 
 > **Bring your own disc.** No game data is included. You need a disc image of your own North American (NTSC-U) Crash Team Racing disc, usually a `.bin` file. A `.cue` plus `.bin`, a single `.bin`, or a `.chd` all work. The European and Japanese releases are detected and refused, so it really has to be the North American disc.
 >
@@ -33,37 +37,39 @@ Run `ctr_native_ap.exe` (Windows) or `ctr_native_ap` (Linux) once. On a fresh st
 
 Copy your raw `.bin` disc image into that `assets` folder. The filename does not matter: the game scans the `.bin` files and recognizes a valid North American disc automatically. Launch again and the game boots to the main menu.
 
-For a `.chd`, use the bundled `extract_assets.py` with Python and `chdman`, following the [extraction instructions](https://github.com/dowlle/ctr-native-ap/blob/v0.2.4/SETUP.md#appendix-extracting-the-assets-most-people-should-skip-this). The automatic drop-in path above is for raw `.bin` images.
+The raw `.bin` setup needs no Python. For a `.chd`, use the bundled `extract_assets.py` with Python and `chdman`. Follow the extraction instructions for [0.2.4](https://github.com/dowlle/ctr-native-ap/blob/v0.2.4/SETUP.md#appendix-extracting-the-assets-most-people-should-skip-this) or [beta 1](https://github.com/dowlle/ctr-native-ap/blob/v0.3.0-beta1/SETUP.md#appendix-extracting-the-assets-most-people-should-skip-this).
 
 ## Step 3: connect to your room
 
-In the game, go to **Options** and then **Connection**. Fill in three fields:
+### 0.3.0 beta 1
 
-- **Server**: your room address, for example `archipelago.gg:38281`. You can paste it straight from your room page.
-- **Slot**: your player name, spelled exactly as it appears in the room.
-- **Password**: only if your room has one.
+1. Open **Options > Connection**, choose an Adventure save on memory card 1, and select **Hosted room**.
+2. Enter the room address in **Server** (for example `archipelago.gg:38281`) and your exact, case-sensitive player name in **AP player**. Enter the **Password** if your room has one.
+3. Return to the title screen, open **Adventure**, and select that save to connect.
 
-Hit **Connect** and watch the status line on the same screen. Once it says connected, you are done: settings are saved and the game reconnects by itself on later launches.
+See the [beta 1 connection instructions](https://github.com/dowlle/ctr-native-ap/blob/v0.3.0-beta1/SETUP.md#step-3-connect-to-your-room) for more about saved connections. To test locally, choose **Play Solo** on the title screen and follow the [beta 1 solo instructions](https://github.com/dowlle/ctr-native-ap/blob/v0.3.0-beta1/SETUP.md#playing-solo-without-a-server).
+
+### 0.2.4 stable
+
+Open **Options > Connection** and enter the room address in **Server**, your exact player name in **Slot**, and the **Password** if there is one. Select **Connect**. Once the status line says **Connected**, return to the title screen and start Adventure. The client saves those settings for later launches.
 
 ## Playing on Linux and Steam Deck
 
-The Linux build ships as a `.tar.gz` with a `ctr_native_ap` executable inside; extract it and run it the same way as the Windows build. On Steam Deck it works without a keyboard: add the game to Steam, launch it from Gaming Mode, and focusing any connection field brings up the on-screen keyboard. The [setup guide on GitHub](https://github.com/dowlle/ctr-native-ap/blob/main/SETUP.md) has the details.
+On Steam Deck, add the game to Steam and launch it from Gaming Mode. Selecting a connection field opens the on-screen keyboard. See the Steam Input instructions for [0.2.4](https://github.com/dowlle/ctr-native-ap/blob/v0.2.4/SETUP.md#optional-controllers-and-steam-input) or [beta 1](https://github.com/dowlle/ctr-native-ap/blob/v0.3.0-beta1/SETUP.md#optional-controllers-and-steam-input).
 
 **Steam Deck fullscreen:** if turning on Fullscreen causes heavy lag, leave it off and use the default windowed setting. This is a known issue tracked in [#260](https://github.com/dowlle/ctr-native-ap/issues/260).
 
 ## Your YAML
 
-If somebody already generated the multiworld for your group, you can skip this section: joining needs nothing but the client and your room details. A YAML is how you pick your own settings while the host is still collecting players for a new game.
+Skip this section if your room is already generated. A YAML is how you pick your own settings while the host is still collecting players for a new game.
 
-The easiest way is the browser builder: **[open the CTR YAML Builder](/yaml-builder/ctr)** and it starts right away, no searching needed. Set your name, pick your goal, and the rest of the options come filled in with sensible defaults you can adjust as you like. Review the result, download it, and hand it to your host.
+Open the **[0.2.4 YAML Builder](/yaml-builder/ctr?version=0.2.4)** or the **[beta 1 YAML Builder](/yaml-builder/ctr?version=0.3.0-beta1)** to match the host's version. Set your name, pick your goal, and adjust any other options you want to change. Review the result, download it, and send it to your host.
 
-You can also start from the [template YAML published as a separate release asset](/ctr/download/template) and edit it by hand if you would rather; [Setting up your YAML](/guides/setting-up-your-yaml) explains the format in depth. Use the template that matches the CTR APWorld version your host is generating with. The [setup guide on GitHub](https://github.com/dowlle/ctr-native-ap/blob/main/SETUP.md) has the full details.
-
-A dedicated CTR 0.2.0 YAML explanation video is coming soon. Until then, the [0.2.4 Builder](/yaml-builder/ctr?version=0.2.4), its option help and [What can be randomized?](/ctr/reference/randomized-content) cover the available settings.
+If you prefer editing by hand, get the [0.2.4 YAML template](/ctr/download/template) or the YAML template from the [beta 1 release assets](https://github.com/dowlle/ctr-native-ap/releases/tag/v0.3.0-beta1). [Setting up your YAML](/guides/setting-up-your-yaml) explains the file format. Use the option help in your version's Builder for the available settings.
 
 ## When something goes wrong
 
-The game tells you what is missing and why, and the [setup guide's troubleshooting section](https://github.com/dowlle/ctr-native-ap/blob/main/SETUP.md) covers the common cases. For crashes or a seed that looks impossible, run `support-bundle.bat` (Windows) or `support-bundle.sh` (Linux) next to the executable and attach the archive it makes to a [GitHub issue](https://github.com/dowlle/ctr-native-ap/issues/new/choose), or bring it to the [Crash Team Racing channel](https://discord.com/channels/731205301247803413/1222304293751750777) on the Archipelago Discord. It contains your logs with the password stripped out, and no game data.
+The game tells you what is missing and why. See troubleshooting for [0.2.4](https://github.com/dowlle/ctr-native-ap/blob/v0.2.4/SETUP.md#troubleshooting) or [beta 1](https://github.com/dowlle/ctr-native-ap/blob/v0.3.0-beta1/SETUP.md#troubleshooting). For crashes or a seed that looks impossible, run `support-bundle.bat` (Windows) or `support-bundle.sh` (Linux) next to the executable and attach the archive it makes to a [GitHub issue](https://github.com/dowlle/ctr-native-ap/issues/new/choose), or bring it to the [Crash Team Racing channel](https://discord.com/channels/731205301247803413/1222304293751750777) on the Archipelago Discord. It contains your logs with the password stripped out, and no game data.
 
 ## Come say hi
 
