@@ -114,6 +114,7 @@ jobs:
       - run: python scripts/check_analytics.py
       - run: python scripts/check_analytics_scorecard.py
       - run: python scripts/test_security_controls.py
+      - run: python scripts/test_ctr_lap_uploads.py
       - run: python scripts/test_open_room_creation.py
       - run: python scripts/test_discord_bot_token.py
       - run: python scripts/test_tracker_idle_recovery.py
