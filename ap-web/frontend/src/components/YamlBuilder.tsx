@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CtrTrackPool } from "./CtrTrackPool";
 import type { CSSProperties, ReactNode } from "react";
-import type { BuilderSchemaEntry, Preset, TemplateOption, UserYaml } from "../api";
+import type { BuilderSchemaEntry, ParsedTemplate, Preset, TemplateOption, UserYaml } from "../api";
 import { createPreset, getPresets, OptionValuesTooLarge, recordPresetUse, saveMyYaml, updateMyYaml } from "../api";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -138,7 +138,7 @@ export default function YamlBuilder({
   const [step, setStep] = useState<"preset" | "options" | "review">("preset");
   // Non-null once the review step's YAML has been hand-edited.
   const [manualYaml, setManualYaml] = useState<string | null>(null);
-  const [pinnedCopy, setPinnedCopy] = useState<{source:string; text:string} | null>(null);
+  const [checkedCtr, setCheckedCtr] = useState<{ source: string; schema: ParsedTemplate; text: string } | null>(null);
   const [yamlSync, setYamlSync] = useState<"synced" | "typing" | "custom" | "error">("synced");
   const [yamlErrorKind, setYamlErrorKind] = useState<"syntax" | "schema" | null>(null);
   const [yamlWarningAccepted, setYamlWarningAccepted] = useState(false);
@@ -246,6 +246,7 @@ export default function YamlBuilder({
     setError("");
     setSubmission(null);
     setManualYaml(null);
+    setCheckedCtr(null);
     setYamlSync("synced");
     setYamlErrorKind(null);
     setYamlWarningAccepted(false);
@@ -608,7 +609,12 @@ export default function YamlBuilder({
   // multiple slots in one file - has to be reachable somehow, and until
   // those get real controls this is that path.
   const yamlContent = manualYaml ?? generatedYaml;
-  const exportManual = ctrPool && pinnedCopy?.source === manualYaml ? pinnedCopy.text : manualYaml;
+  // Presets, drafts and saved documents can open on the review step without
+  // a typing event. Require the exact worker result even if no pins changed.
+  const checked = ctrPool && checkedCtr?.source === manualYaml && checkedCtr.schema === entry?.schema
+    ? checkedCtr : null;
+  const awaitingCtr = ctrPool && manualYaml !== null && !checked;
+  const exportManual = checked?.text ?? manualYaml;
   const outgoing = exportManual ?? generatedYaml;
   const exportError = useMemo(() => yamlSizeError(outgoing), [outgoing]);
   const sizeError = useMemo(() => yamlSizeError(yamlContent), [yamlContent]);
@@ -683,7 +689,7 @@ export default function YamlBuilder({
           return;
         }
         const parsed = event.data.parsed;
-        setPinnedCopy(event.data.pinned ? {source:manualYaml, text:event.data.pinned} : null);
+        if (ctrPool) setCheckedCtr({ source: manualYaml, schema: syncSchema, text: event.data.pinned ?? manualYaml });
         const custom: string[] = [...parsed.unknown, ...parsed.extraRootKeys];
         const invalid: string[] = [];
         for (const option of syncSchema.options) {
@@ -802,7 +808,7 @@ export default function YamlBuilder({
   };
 
   const schema = entry?.schema ?? null;
-  const canFinalize = !sizeError && !exportError && yamlSync !== "typing" && (
+  const canFinalize = !awaitingCtr && !sizeError && !exportError && yamlSync !== "typing" && (
     yamlSync !== "error" || (yamlErrorKind === "schema" && yamlWarningAccepted)
   );
 
@@ -1128,7 +1134,7 @@ export default function YamlBuilder({
               )}
               {manualYaml !== null && (
                 <p className="settings-aux-note yaml-builder-manual-note" role="status" aria-live="polite">
-                  {!sizeError && `${yamlSyncMessage} `}
+                  {!sizeError && (awaitingCtr && yamlSync !== "error" ? "Checking your YAML… " : `${yamlSyncMessage} `)}
                   <button
                     type="button"
                     className="yaml-builder-desc-toggle"

@@ -14,6 +14,72 @@ const pins = selection.map(alias => {
 
 test.use({ serviceWorkers: "block" });
 
+test("advanced CTR preset waits for checked pins before export", async ({ page, baseURL }, info) => {
+  test.skip(!baseURL || !["127.0.0.1", "localhost"].includes(new URL(baseURL).hostname),
+    "Use a local frontend preview with mocked authentication.");
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, options?: StructuredSerializeOptions) {
+      if (message?.pinCtr) {
+        window.addEventListener("release-check", () => send.call(this, message, options), { once: true });
+        document.documentElement.dataset.checkPending = "yes";
+      } else send.call(this, message, options);
+    };
+  });
+  const schema = { game, categories: ["Tracks"], options: [{
+    name: "custom_tracks", category: "Tracks", type: "list", description: "", default: [],
+  }] };
+  const preset = {
+    name: "Saved shorthand", id: 71, kind: "advanced", bundled: true, version, stale_keys: [],
+    yaml_content: JSON.stringify({ name: "Player1", game, [game]: { custom_tracks: selection } }),
+  };
+  await page.route("**/*", intercept => {
+    const url = new URL(intercept.request().url());
+    if (url.origin !== new URL(baseURL!).origin) return intercept.abort();
+    if (!url.pathname.startsWith("/api/")) return intercept.continue();
+    const data: Record<string, unknown> = {
+      "/api/auth/me": { id: 1, username: "Player1", is_approved: true },
+      "/api/deployment": { label: "" },
+      "/api/features": { generation: false },
+      "/api/apworlds/ctr/builder-schema": { game, apworld_name: "ctr", display_name: game, version, schema },
+      "/api/apworlds/ctr/presets": { presets: [preset] },
+      "/api/my/yamls": { yamls: [] },
+    };
+    return intercept.fulfill({ json: data[url.pathname] ?? [] });
+  });
+  const release = async () => {
+    await expect(page.locator("html")).toHaveAttribute("data-check-pending", "yes");
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.checkPending;
+      window.dispatchEvent(new Event("release-check"));
+    });
+  };
+  await page.goto(route);
+  await page.getByRole("button", { name: "Use this" }).click();
+  const download = page.getByRole("button", { name: "Download .yaml" });
+  await expect(download).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save to my YAMLs" })).toBeDisabled();
+  await release();
+  const pending = page.waitForEvent("download");
+  await download.click();
+  const file = info.outputPath("advanced.yaml");
+  await (await pending).saveAs(file);
+  const text = await readFile(file, "utf8");
+  expect(load(text)).toMatchObject({ [game]: { custom_tracks: pins } });
+
+  // An already pinned document still needs validation. An oversized
+  // document must never inherit the earlier successful result.
+  const editor = page.getByRole("textbox", { name: "Editable live YAML" });
+  await editor.fill(text);
+  await expect(download).toBeDisabled();
+  await release();
+  await expect(download).toBeEnabled();
+  await editor.fill(JSON.stringify({ name: "Player1", game, [game]: { custom_tracks: Array(133).fill(selection[0]) } }));
+  await release();
+  await expect(page.getByText(/Reduce the CTR custom track pool/).first()).toBeVisible();
+  await expect(download).toBeDisabled();
+});
+
 for (const flow of ["library", "preset", "library-size-fallback"] as const) {
   test("CTR exact pins survive signed-in " + flow + " and reopening", async ({ page, context, baseURL }, info) => {
     test.skip(!baseURL || !["127.0.0.1", "localhost"].includes(new URL(baseURL).hostname),

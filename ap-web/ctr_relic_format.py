@@ -26,6 +26,28 @@ def unique(pairs):
     return dict(pairs)
 
 
+def crate_value(raw, quarter, level):
+    bonus = int(quarter < (0, 1, 2, 4, 4, 4)[level]) + int(quarter < (0, 0, 0, 0, 1, 2)[level])
+    return min(10, raw + bonus)
+
+
+def check_finish_clocks(row):
+    # The client consumes freeze in whole frames. Without frame lengths
+    # we can still bound each clock by the first freeze and total penalties.
+    for level, clock in enumerate(row["simulated_clock"]):
+        first_freeze = row["driving"]
+        penalties = 0
+        for tick, _, _, raw, quarter in row["hits"]:
+            value = crate_value(raw, quarter, level)
+            if value > 0:
+                first_freeze = min(first_freeze, tick)
+            else:
+                penalties -= value * 960
+        require(first_freeze <= clock - penalties <= row["driving"])
+    require(row["simulated_clock"][row["crate_level"]] == row["clock"])
+    require(row["clock"] == row["driving"] - row["frozen"] + row["penalty"])
+
+
 def decode_relic(body):
     try:
         row = json.loads(body.decode("ascii"), object_pairs_hook=unique)
@@ -73,13 +95,13 @@ def decode_relic(body):
             slots.add(slot)
             require(integer(raw, -10, 10) and integer(quarter, 0, 3))
             require(row["mode"] != 0 or 1 <= raw <= 3)
-            level = row["crate_level"]
-            bonus = int(quarter < (0, 1, 2, 4, 4, 4)[level]) + int(quarter < (0, 0, 0, 0, 1, 2)[level])
-            require(hit[1] == min(10, raw + bonus))
+            require(hit[1] == crate_value(raw, quarter, row["crate_level"]))
         previous = hit[0]
         penalty += max(0, -hit[1])*960
     if not row["incomplete_hits"]:
         require(penalty == row["penalty"] and row["broken"] == len(row["hits"]))
+        if progressive and done:
+            check_finish_clocks(row)
     if done:
         require(integer(row["final"], -9600) and integer(row["bonus"], 0, 9600))
         require(row["clock"] - row["bonus"] == row["final"])

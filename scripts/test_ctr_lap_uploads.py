@@ -17,8 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ap-web"))
 import config
 from api.ctr_lap_uploads import AttemptLimit, MEDIA_TYPE, PATH, bp
 from auth import apply_auth_to_app
-from ctr_lap_format import MAX_BODY, _fnv64
+from ctr_lap_format import MAX_BODY, InvalidLap, _fnv64
 from ctr_lap_spool import LapSpool
+from ctr_relic_format import decode_relic
 
 
 def recording(radius, revision=1, name=b"Test Driver", dirty=False, unsafe=False, version=b"v0.3-test"):
@@ -116,6 +117,41 @@ class LapUploadTests(unittest.TestCase):
                 self.assertEqual(len(res.json["records"]), 3)
                 for k in (b'"attempt"', b'"uploader"', b'"network"'):
                     self.assertNotIn(k, res.data)
+
+    def test_progressive_finish_clocks(self):
+        # Native tools/test-relic-calibration.c schema 2 output, plus the
+        # attempt identifier added by the uploader. Rank 3 cancels a penalty.
+        row = dict(schema=2, status="finish", attempt="a"*32, retail=3, cortex=0, lev="", vrm="",
+                   laps=3, fill=0, racer=0, ranks=[2, 0, 1, 2], ranks_changed=0, weakened=0,
+                   targets=[57600, 43200, 28800], ticks_per_second=960, driving=1024, frozen=992,
+                   unused_freeze=928, penalty=0, clock=32, broken=2, total=2, missed=0,
+                   final=32, bonus=0, tiers=7, margin=[57568, 43168, 28768], mode=2, behavior=0,
+                   interval_ms=[0]*3, balanced=0, weights=[0]*21, incomplete_hits=0,
+                   hits=[[32, 0, 0, -1, 0], [32, 2, 1, 1, 0]],
+                   crate_level=3, crate_max=5, simulated_clock=[1024, 32, 32, 32, 32, 32])
+
+        def decode(**changes):
+            return decode_relic(json.dumps({**row, **changes}).encode())
+
+        self.assertEqual(decode(), row)
+        with self.assertRaises(InvalidLap):
+            decode(simulated_clock=[1024, 64, 64, 64, 32, 32])
+        with self.assertRaises(InvalidLap):
+            decode(frozen=991)
+        with self.assertRaises(InvalidLap):
+            decode(simulated_clock=[1024, 32, 32, 32, 32, 0])
+        row.update(driving=59000, clock=59000, frozen=0, unused_freeze=0, broken=0, missed=2,
+                   final=59000, tiers=0, margin=[-1400, -15800, -30200], hits=[], simulated_clock=[59000]*6)
+        self.assertEqual(decode(), row)
+        for clocks in ([0]*6, [59000]*5 + [58999]):
+            with self.assertRaises(InvalidLap):
+                decode(simulated_clock=clocks)
+        # A partial hit log cannot reconstruct every simulated rank.
+        self.assertEqual(decode(incomplete_hits=1, simulated_clock=[59000]*5 + [58999])["incomplete_hits"], 1)
+        for key in ("final", "tiers", "margin", "bonus"):
+            del row[key]
+        for status in ("interrupted", "restart"):
+            self.assertEqual(decode(status=status, clock=58968)["clock"], 58968)
 
     def test_disabled_feature(self):
         with patch.dict(config.FEATURES, ctr_lap_uploads=False):
