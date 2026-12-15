@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CtrTrackPool } from "./CtrTrackPool";
 import type { CSSProperties, ReactNode } from "react";
 import type { BuilderSchemaEntry, Preset, TemplateOption, UserYaml } from "../api";
 import { createPreset, getPresets, OptionValuesTooLarge, recordPresetUse, saveMyYaml, updateMyYaml } from "../api";
@@ -10,6 +11,7 @@ import { parseDocument } from "yaml";
 import { buildYamlContent, downloadYaml, isRandomValue } from "../lib/yamlBuild";
 import { CORE_CATEGORY, CORE_OPTIONS } from "../lib/coreOptions";
 import { importYaml } from "../lib/yamlImport";
+import { pinCtrTracks } from "../lib/ctrEditions";
 import { highlightYaml } from "../lib/yamlHighlight";
 import { normalizeOptionHelp } from "../lib/optionHelpText";
 import MarkdownText from "./MarkdownText";
@@ -136,6 +138,7 @@ export default function YamlBuilder({
   const [step, setStep] = useState<"preset" | "options" | "review">("preset");
   // Non-null once the review step's YAML has been hand-edited.
   const [manualYaml, setManualYaml] = useState<string | null>(null);
+  const [pinnedCopy, setPinnedCopy] = useState<{source:string; text:string} | null>(null);
   const [yamlSync, setYamlSync] = useState<"synced" | "typing" | "custom" | "error">("synced");
   const [yamlErrorKind, setYamlErrorKind] = useState<"syntax" | "schema" | null>(null);
   const [yamlWarningAccepted, setYamlWarningAccepted] = useState(false);
@@ -541,7 +544,7 @@ export default function YamlBuilder({
         player_name: submittedIdentity.playerName,
         label: savedSource ? `${savedSource.label}${copy ? " (copy)" : ""}` : `${entry.display_name} - ${submittedIdentity.playerName}`,
       };
-      const saved = await saveBuilderYaml(manualYaml, generatedYaml, { ...coreValues, ...values }, (content) => {
+      const saved = await saveBuilderYaml(exportManual, generatedYaml, { ...coreValues, ...exportValues }, (content) => {
         const payload = { ...metadata, ...content };
         return savedSource && !copy ? updateMyYaml(savedSource.id, payload) : saveMyYaml(payload);
       });
@@ -565,7 +568,7 @@ export default function YamlBuilder({
     setBusy(true);
     setError("");
     try {
-      const saved = await saveBuilderYaml(manualYaml, generatedYaml, { ...coreValues, ...values }, (content) => createPreset({
+      const saved = await saveBuilderYaml(exportManual, generatedYaml, { ...coreValues, ...exportValues }, (content) => createPreset({
         apworld_name: entry.apworld_name,
         version: entry.version,
         name,
@@ -583,19 +586,21 @@ export default function YamlBuilder({
     }
   };
 
+  const ctrPool = entry?.apworld_name === "ctr" && entry.version === "0.3.0";
+  const exportValues = useMemo(() => ctrPool ? pinCtrTracks(values) : values, [ctrPool, values]);
   const generatedYaml = useMemo(() => {
     if (!entry?.schema) return "";
     return buildYamlContent({
       playerName: playerName.trim() || "Player1",
       game: entry.game,
-      worldVersion: entry.schema.world_version,
+      worldVersion: ctrPool ? entry.version : entry.schema.world_version,
       template: entry.schema,
       apVersion: entry.schema.ap_version,
-      values,
+      values: exportValues,
       coreValues,
       coreOptions: CORE_OPTIONS,
     });
-  }, [entry, playerName, values, coreValues]);
+  }, [entry, playerName, exportValues, coreValues, ctrPool]);
 
   // Hand-edited YAML wins over the generated document when present. The
   // builder only covers the options an apworld declares, so anything AP
@@ -603,6 +608,9 @@ export default function YamlBuilder({
   // multiple slots in one file - has to be reachable somehow, and until
   // those get real controls this is that path.
   const yamlContent = manualYaml ?? generatedYaml;
+  const exportManual = ctrPool && pinnedCopy?.source === manualYaml ? pinnedCopy.text : manualYaml;
+  const outgoing = exportManual ?? generatedYaml;
+  const exportError = useMemo(() => yamlSizeError(outgoing), [outgoing]);
   const sizeError = useMemo(() => yamlSizeError(yamlContent), [yamlContent]);
   const syncStatus = sizeError ? "error" : yamlSync;
   const yamlPreview = useMemo(() => sizeError ? yamlContent : highlightYaml(yamlContent), [sizeError, yamlContent]);
@@ -675,6 +683,7 @@ export default function YamlBuilder({
           return;
         }
         const parsed = event.data.parsed;
+        setPinnedCopy(event.data.pinned ? {source:manualYaml, text:event.data.pinned} : null);
         const custom: string[] = [...parsed.unknown, ...parsed.extraRootKeys];
         const invalid: string[] = [];
         for (const option of syncSchema.options) {
@@ -710,13 +719,13 @@ export default function YamlBuilder({
         setYamlErrorKind("syntax");
         setYamlSyncMessage("The YAML checker could not finish. Try editing the document again.");
       };
-      worker.postMessage({ text: manualYaml, schema: syncSchema });
+      worker.postMessage({ text: manualYaml, schema: syncSchema, pinCtr: ctrPool });
     }, 350);
     return () => {
       window.clearTimeout(timer);
       worker?.terminate();
     };
-  }, [defaultValues, entry, manualYaml, sizeError]);
+  }, [defaultValues, entry, manualYaml, sizeError, ctrPool]);
 
   // Form → YAML. The Document API changes known nodes in-place and keeps
   // unsupported sections, comments and ordering. If the visitor is midway
@@ -744,7 +753,7 @@ export default function YamlBuilder({
     if (document.errors.length > 0) return;
     document.setIn(["name"], playerName.trim() || "Player1");
     for (const option of entry.schema.options) {
-      document.setIn([entry.game, option.name], values[option.name]);
+      document.setIn([entry.game, option.name], exportValues[option.name]);
     }
     for (const option of CORE_OPTIONS) {
       if (coreValues[option.name] === undefined || coreValues[option.name] === "") {
@@ -757,7 +766,7 @@ export default function YamlBuilder({
     setYamlSync("synced");
     setYamlErrorKind(null);
     setYamlSyncMessage("Form change applied without removing your custom YAML.");
-  }, [coreValues, entry, generatedYaml, manualYaml, playerName, sizeError, values]);
+  }, [coreValues, entry, exportValues, generatedYaml, manualYaml, playerName, sizeError]);
 
   /** Player name + game as they appear in the document being submitted.
    *  A hand-edit may have changed `name:`, and the room endpoints take the
@@ -774,7 +783,7 @@ export default function YamlBuilder({
     setError("");
     try {
       const result = await submit.run(
-        yamlContent, submittedIdentity.playerName, submittedIdentity.game,
+        outgoing, submittedIdentity.playerName, submittedIdentity.game,
       );
       setSubmission(result);
       noteEmitted("submit");
@@ -793,7 +802,7 @@ export default function YamlBuilder({
   };
 
   const schema = entry?.schema ?? null;
-  const canFinalize = !sizeError && yamlSync !== "typing" && (
+  const canFinalize = !sizeError && !exportError && yamlSync !== "typing" && (
     yamlSync !== "error" || (yamlErrorKind === "schema" && yamlWarningAccepted)
   );
 
@@ -1005,7 +1014,7 @@ export default function YamlBuilder({
             )}
 
             {schema && schema.options.length > 0 && (
-              <OptionsForm schema={schema} values={values} setValues={setValues} apworld={entry?.apworld_name} />
+              <OptionsForm schema={schema} values={values} setValues={setValues} apworld={entry?.apworld_name} version={entry?.version} />
             )}
 
             {schema && schema.options.length === 0 && (
@@ -1147,7 +1156,8 @@ export default function YamlBuilder({
               )}
               {yamlSync === "error" && <DiscordFeedback />}
             </section>
-            {reviewExtra && !submission && canFinalize && reviewExtra(yamlContent, submittedIdentity.playerName, noteEmitted)}
+            {outgoing !== yamlContent && <p role="status">{exportError ?? "Your saved or shared copy will include exact files for the recognized track keys. The editor keeps your shorthand."}</p>}
+            {reviewExtra && !submission && canFinalize && reviewExtra(outgoing, submittedIdentity.playerName, noteEmitted)}
           </>
         )}
 
@@ -1215,7 +1225,7 @@ export default function YamlBuilder({
               onClick={() => {
                 try {
                   downloadYaml(
-                    yamlContent, submittedIdentity.playerName, submittedIdentity.game,
+                    outgoing, submittedIdentity.playerName, submittedIdentity.game,
                   );
                   noteEmitted("download");
                 } catch {
@@ -1392,8 +1402,10 @@ function OptionsForm({
   values,
   setValues,
   apworld,
+  version,
 }: {
   apworld?: string;
+  version?: string;
   schema: NonNullable<BuilderSchemaEntry["schema"]>;
   values: Record<string, unknown>;
   setValues: React.Dispatch<React.SetStateAction<Record<string, unknown>>>;
@@ -1449,12 +1461,15 @@ function OptionsForm({
                   <OptionDescription text={opt.description} />
                   </div>
                   <div className="yaml-builder-option-control">
+                    {apworld === "ctr" && version === "0.3.0" && opt.name === "custom_tracks"
+                      && opt.type === "list" && schema.options.some(o => o.name === "required_entries" && o.type === "list") ?
+                    <CtrTrackPool key={JSON.stringify([values.custom_tracks, values.required_entries])} values={values} setValues={setValues} /> :
                     <OptionControl
                       option={opt}
                       value={values[opt.name]}
                       onChange={(v) => setValues((prev) => ({ ...prev, [opt.name]: v }))}
                       apworld={apworld}
-                    />
+                    />}
                   </div>
                 </div>
               ))}
