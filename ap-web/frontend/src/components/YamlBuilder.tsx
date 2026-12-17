@@ -29,6 +29,10 @@ import {
 } from "../lib/analytics";
 import type { ParseResponse } from "../workers/yamlParseWorker";
 
+function supportsCtrPool(version?: string | null) {
+  return version === "0.3.0" || version === "0.3.0-beta3";
+}
+
 /**
  * FEAT-38: guided YAML builder modal. One shared shell for all three
  * mounts - RoomPublic (players), RoomDetail (hosts) and /apworlds (the
@@ -587,14 +591,15 @@ export default function YamlBuilder({
     }
   };
 
-  const ctrPool = entry?.apworld_name === "ctr" && entry.version === "0.3.0";
+  const ctrPool = entry?.apworld_name === "ctr" && supportsCtrPool(entry.version);
   const exportValues = useMemo(() => ctrPool ? pinCtrTracks(values) : values, [ctrPool, values]);
   const generatedYaml = useMemo(() => {
     if (!entry?.schema) return "";
     return buildYamlContent({
       playerName: playerName.trim() || "Player1",
       game: entry.game,
-      worldVersion: ctrPool ? entry.version : entry.schema.world_version,
+      // Archipelago's requires.game field takes the numeric compatibility version.
+      worldVersion: ctrPool ? "0.3.0" : entry.schema.world_version,
       template: entry.schema,
       apVersion: entry.schema.ap_version,
       values: exportValues,
@@ -1465,9 +1470,12 @@ function OptionsForm({
                     <code className="yaml-builder-option-key">{opt.name}</code>
                   </div>
                   <OptionDescription text={opt.description} />
+                  {apworld === "ctr" && opt.name === "custom_tracks" &&
+                    (version === "0.3.0-beta1" || version === "0.3.0-beta2") &&
+                    <p>These builds require full track entries. Use Export YAML in the game's Custom Tracks menu. Short track names work from Beta 3.</p>}
                   </div>
                   <div className="yaml-builder-option-control">
-                    {apworld === "ctr" && version === "0.3.0" && opt.name === "custom_tracks"
+                    {apworld === "ctr" && supportsCtrPool(version) && opt.name === "custom_tracks"
                       && opt.type === "list" && schema.options.some(o => o.name === "required_entries" && o.type === "list") ?
                     <CtrTrackPool key={JSON.stringify([values.custom_tracks, values.required_entries])} values={values} setValues={setValues} /> :
                     <OptionControl
