@@ -48,8 +48,8 @@ def _read_receipt(stream, name):
 
 
 class LapSpool:
-    def __init__(self, directory, secret_hex, relic=False):
-        self.relic = relic
+    def __init__(self, directory, secret_hex, kind="lap"):
+        self.kind = kind
         if not directory or not re.fullmatch(r"[0-9a-f]{64}", secret_hex):
             raise SpoolUnavailable("A private spool and HMAC key are required")
         configured = Path(os.path.abspath(directory))
@@ -61,6 +61,14 @@ class LapSpool:
 
     def fingerprint(self, purpose, value):
         return hmac.digest(self.secret, f"{purpose}\0{value}".encode(), "sha256").hex()
+
+    def child(self, kind):
+        if kind not in ("logic", "relic"):
+            raise ValueError("Invalid contribution type")
+        directory = self.directory / f"{kind}-v1"
+        if directory.is_symlink():
+            raise ValueError("Invalid directory")
+        return LapSpool(directory, self.fingerprint(kind, "v1"), kind)
 
     @contextmanager
     def locked(self):
@@ -134,6 +142,14 @@ class LapSpool:
                 self._sync_directory()
         return removed, bad
 
+    def store_logic(self, batch, address, consent):
+        # A batch may cross tracks. The receipt is for the whole request.
+        # Only keyed fingerprints of the installation and retry ID reach disk.
+        body = json.dumps(batch["reports"], sort_keys=True, separators=(",", ":")).encode("ascii")
+        marker = dict(track_uuid="0"*32, revision=1, driver="Logic",
+                      payload_sha256=self.fingerprint("retry", batch["retry"]))
+        return self.store(body, [marker], batch["installation"], address, consent)
+
     def store(self, body, laps, key, address, consent):
         now = int(time.time())
         uploader = self.fingerprint("key", key)
@@ -151,17 +167,21 @@ class LapSpool:
             related = [record for record in records if (record["track_uuid"], record["revision"]) == identity]
             for record in related:
                 if record["uploader"] == uploader and record["payloads"] == payloads:
-                    self._checked_body(record)
+                    stored = self._checked_body(record)
+                    if self.kind == "logic" and stored != body:
+                        return "retry_conflict", None
                     self._sync_directory()
                     return "already_queued", record["id"]
-            if (sum(record["network"] in addresses and now - record["received_at"] < 3600 for record in records) >= (120 if self.relic else 12)
-                or sum(record["uploader"] == uploader and now - record["received_at"] < 86400 for record in records) >= (100 if self.relic else 4)
-                or sum(len(record["payloads"]) for record in related if record["uploader"] == uploader) + len(laps) > (100 if self.relic else 14)):
+            small = self.kind != "lap"
+            if (sum(record["network"] in addresses and now - record["received_at"] < 3600 for record in records) >= (120 if small else 12)
+                or sum(record["uploader"] == uploader and now - record["received_at"] < 86400 for record in records) >= (100 if small else 4)
+                or (self.kind != "logic" and sum(len(record["payloads"]) for record in related if record["uploader"] == uploader)
+                    + len(laps) > (100 if small else 14))):
                 return "rate_limited", None
             overlapping = [record for record in related if set(payloads).intersection(record["payloads"])]
             if any(record["uploader"] == uploader for record in overlapping):
                 return "duplicate_laps", None
-            if total >= (1000 if self.relic else MAX_PENDING):
+            if total >= (1000 if small else MAX_PENDING):
                 return "queue_full", None
 
             receipt = {

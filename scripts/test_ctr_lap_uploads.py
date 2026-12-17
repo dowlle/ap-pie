@@ -15,7 +15,8 @@ from flask import Flask
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ap-web"))
 
 import config
-from api.ctr_lap_uploads import AttemptLimit, MEDIA_TYPE, PATH, bp
+from api.ctr_lap_uploads import AttemptLimit, LOGIC, MEDIA_TYPE, PATH, bp
+from ctr_logic_format import decode_logic, summarize
 from auth import apply_auth_to_app
 from ctr_lap_format import MAX_BODY, InvalidLap, _fnv64
 from ctr_lap_spool import LapSpool
@@ -80,6 +81,114 @@ class LapUploadTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["user_id"] = 1
         return patch("db.get_user", return_value={"discord_id": discord_id, "is_admin": False})
+
+    def logic_batch(self):
+        row = dict(track="country-speedway", revision="b"*64, location=123456,
+                   family=2, ordinal=2, logic=0, required=3, boost=1, active=1,
+                   speed=1, accel=0, turn=1, racer=3, mode=0, difficulty=1,
+                   mask=0, rules=8, seat=-1, reason=0, count=3)
+        return dict(schema=1, installation="c"*32, retry="d"*32, reports=[row])
+
+    def logic_post(self, batch, **extra):
+        headers = {"Authorization": "Bearer " + "e"*64, "X-CTR-Logic-Consent": "1", **extra}
+        return self.client.post(LOGIC, headers=headers, json=batch)
+
+    def enable_logic(self):
+        self.enterContext(patch.dict(config.FEATURES, ctr_logic_reports=True, ctr_lap_uploads=False))
+        directory = self.directory / "logic-v1"
+        directory.mkdir(mode=0o700)
+        return directory
+
+    def test_logic_is_separate_and_rejects_bad_envelopes(self):
+        batch = self.logic_batch()
+        with patch.dict(config.FEATURES, ctr_logic_reports=False):
+            self.assertEqual(self.logic_post(batch).status_code, 404)
+        self.enable_logic()
+        self.assertEqual(self.post().status_code, 404)
+        self.assertEqual(self.logic_post(batch, Authorization="").status_code, 401)
+        self.assertEqual(self.logic_post(batch, **{"X-CTR-Logic-Consent":"", "X-CTR-Relic-Consent":"1"}).status_code, 400)
+        self.assertEqual(self.logic_post(batch, **{"Content-Encoding":"gzip"}).status_code, 415)
+        self.assertEqual(self.logic_post(dict(batch, extra="x"*65536)).status_code, 413)
+        for change in (dict(name="name"), dict(schema=True), dict(installation=""), dict(retry="xyz"),
+                       dict(reports=[]), dict(reports=batch["reports"]*65)):
+            self.assertEqual(self.logic_post(dict(batch, **change)).status_code, 422)
+        for wire in (b'{"schema":1,"schema":1}', b"["*5000, b"\xff", b"null"):
+            with self.assertRaises(InvalidLap):
+                decode_logic(wire)
+
+    def test_logic_strict_pickup_fields(self):
+        batch = self.logic_batch()
+        row = batch["reports"][0]
+        for change in (dict(logic=-1), dict(mask=True), dict(family=6), dict(location=0),
+                       dict(ordinal=0), dict(count=65536), dict(reason=1), dict(reason=4),
+                       dict(track="bad track"), dict(revision="custom"), dict(seed=1234),
+                       dict(retry="a"*32), dict(trajectory=[]), dict(speed=1.5)):
+            with self.subTest(change=change), self.assertRaises(InvalidLap):
+                decode_logic(json.dumps(dict(batch, reports=[dict(row, **change)])).encode())
+        batch["reports"] = [dict(row, family=i%5+1, track=f"retail:{i%18}", revision="retail") for i in range(64)]
+        self.assertEqual(decode_logic(json.dumps(batch).encode()), batch)
+
+    def test_logic_private_dashboard_and_retry(self):
+        directory = self.enable_logic()
+        batch = self.logic_batch()
+        row = batch["reports"][0]
+        batch["reports"].extend([dict(row, logic=1, count=7), dict(row, logic=-1, reason=1, count=1)])
+        response = self.logic_post(batch)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.logic_post(batch).json["receipt"], response.json["receipt"])
+        self.assertEqual(self.logic_post(dict(batch, reports=[row])).status_code, 409)
+        self.assertEqual(self.logic_post(dict(batch, retry="f"*32)).status_code, 201)
+        self.assertEqual(self.logic_post(dict(batch, installation="a"*32)).status_code, 201)
+        record = (directory / response.json["receipt"]).read_bytes()
+        url = LOGIC + "/review"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        with self.signed_in("300"):
+            self.assertEqual(self.client.get(url).status_code, 403)
+        with self.signed_in("200"):
+            dashboard = self.client.get(url)
+            self.assertEqual(dashboard.status_code, 200)
+            self.assertEqual(dashboard.headers["Cache-Control"], "no-store")
+            for count in (9, 21, 3):
+                self.assertIn(f"<strong>{count}</strong> · 2 installation IDs", dashboard.text)
+            self.assertIn("country-speedway", dashboard.text)
+            self.assertNotIn("country-speedway", self.client.get(url + "?track=other").text)
+            for value in (b"127.0.0.1", b"e"*64, b"c"*32, b"d"*32):
+                self.assertNotIn(value, record)
+                self.assertNotIn(value, dashboard.data)
+            for value in ("uploader", "network", "retry", response.json["receipt"]):
+                self.assertNotIn(value, dashboard.text)
+
+    def test_logic_filter_by_engine_name_and_id(self):
+        self.enable_logic()
+        batch = self.logic_batch()
+        row = batch["reports"][0]
+        batch["reports"] = [dict(row, track=f"retail:{i}", revision="retail", mode=1) for i in range(18)]
+        self.assertEqual(self.logic_post(batch).status_code, 201)
+        with self.signed_in("100"):
+            for query, label in (("crash cove", "Crash Cove (retail:3)"), ("retail:0", "Dingo Canyon (retail:0)")):
+                page = self.client.get(LOGIC + "/review", query_string={"track":query})
+                self.assertIn(label, page.text)
+                self.assertIn("1 location group", page.text)
+                self.assertIn("Trophy", page.text)
+                self.assertIn("Unavailable", page.text)
+
+    def test_logic_revision_and_location_isolation(self):
+        row = self.logic_batch()["reports"][0]
+        groups = summarize([("id", [row, dict(row, revision="a"*64), dict(row, seat=3),
+                                    dict(row, rules=7), dict(row, location=10), dict(row, family=1)])])
+        self.assertEqual(len(groups), 6)
+
+    def test_logic_expiry_and_prune_when_disabled(self):
+        from prune_ctr_lap_spool import main
+        directory = self.enable_logic()
+        response = self.logic_post(self.logic_batch())
+        path = directory / response.json["receipt"]
+        with patch("time.time", return_value=time.time() + 31*86400):
+            with self.signed_in("100"):
+                self.assertNotIn("country-speedway", self.client.get(LOGIC + "/review").text)
+            with patch.dict(config.FEATURES, ctr_logic_reports=False):
+                self.assertEqual(main(), 0)
+        self.assertFalse(path.exists())
 
     def test_relic_consent_review_and_duplicates(self):
         path = "/api/ctr/relic-uploads/v1"

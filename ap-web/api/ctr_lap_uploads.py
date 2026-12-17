@@ -1,8 +1,7 @@
-"""Anonymous CTR lap intake and a signed-in, read-only quarantine view."""
+"""Private CTR contribution intake and signed-in review."""
 
 from functools import wraps
 import json
-from pathlib import Path
 import re
 from ctr_relic_format import decode_relic, receipt
 import threading
@@ -14,6 +13,7 @@ from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 import config
 from ctr_lap_format import InvalidLap, MAX_BODY, decode_submission
 from ctr_lap_spool import LapSpool
+from ctr_logic_format import decode_logic, summarize
 from request_ip import client_ip
 
 
@@ -63,22 +63,26 @@ def keep_private(response):
 
 
 RELIC = "/api/ctr/relic-uploads/v1"
+LOGIC = "/api/ctr/logic-reports/v1"
 
 
-def _spool(relic=False):
+def _spool(kind="lap"):
     base = LapSpool(config.CTR_LAP_SPOOL, config.CTR_LAP_HMAC_KEY)
-    if not relic:
+    if kind == "lap":
         return base
-    directory = base.directory / "relic-v1"
-    if directory.is_symlink():
-        raise ValueError("Invalid directory")
-    return LapSpool(directory, base.fingerprint("relic", "v1"), relic=True)
+    return base.child(kind)
+
+
+def _enabled():
+    if request.path.startswith(LOGIC):
+        return config.FEATURES["ctr_logic_reports"]
+    return config.FEATURES["ctr_relic_uploads" if request.path.startswith(RELIC) else "ctr_lap_uploads"]
 
 
 def _reviewer_only(view):
     @wraps(view)
     def verify(*args, **kwargs):
-        if not config.FEATURES["ctr_relic_uploads" if request.path.startswith(RELIC) else "ctr_lap_uploads"]:
+        if not _enabled():
             return jsonify(code="unavailable"), 404
         user = g.get("user")
         if not user:
@@ -92,31 +96,37 @@ def _reviewer_only(view):
 
 @bp.post(PATH)
 def receive():
-    return _receive(False)
+    return _receive("lap")
 
 
 @bp.post(RELIC)
 def receive_relic():
-    return _receive(True)
+    return _receive("relic")
 
 
-def _receive(relic):
-    if not config.FEATURES["ctr_relic_uploads" if relic else "ctr_lap_uploads"]:
+@bp.post(LOGIC)
+def receive_logic():
+    return _receive("logic")
+
+
+def _receive(kind):
+    if not _enabled():
         return jsonify(code="unavailable"), 404
     key = BEARER.fullmatch(request.headers.get("Authorization", ""))
     if not key:
         return jsonify(code="upload_key_required"), 401
-    if request.headers.get("X-CTR-Relic-Consent" if relic else "X-CTR-Lap-Consent") != CONSENT:
+    if request.headers.get(f"X-CTR-{kind.title()}-Consent") != CONSENT:
         return jsonify(code="consent_required"), 400
-    if (request.content_type != ("application/json" if relic else MEDIA_TYPE) or request.headers.get("Content-Encoding") or request.args):
+    if (request.content_type != (MEDIA_TYPE if kind == "lap" else "application/json")
+            or request.headers.get("Content-Encoding") or request.args):
         return jsonify(code="unsupported_request"), 415
     length = request.content_length
     if length is None:
         return jsonify(code="content_length_required"), 411
-    if length > (8192 if relic else MAX_BODY):
+    if length > {"logic": 65536, "relic": 8192, "lap": MAX_BODY}[kind]:
         return jsonify(code="too_large"), 413
     try:
-        spool = _spool(relic)
+        spool = _spool(kind)
         address = client_ip()
         if not attempt_limit.allow(spool.fingerprint("attempt-key", key[1]),
                                    spool.fingerprint("attempt-network", address)):
@@ -124,13 +134,16 @@ def _receive(relic):
         body = request.stream.read(length)
         if len(body) != length:
             return jsonify(code="incomplete_upload"), 400
-        if relic:
-            row = decode_relic(body)
-            body = json.dumps(row, sort_keys=True, separators=(",", ":")).encode("ascii")
-            laps = [receipt(row)]
+        if kind == "logic":
+            code, identifier = spool.store_logic(decode_logic(body), address, CONSENT)
         else:
-            laps = decode_submission(body)
-        code, identifier = spool.store(body, laps, key[1], address, CONSENT)
+            if kind == "relic":
+                row = decode_relic(body)
+                body = json.dumps(row, sort_keys=True, separators=(",", ":")).encode("ascii")
+                laps = [receipt(row)]
+            else:
+                laps = decode_submission(body)
+            code, identifier = spool.store(body, laps, key[1], address, CONSENT)
     except InvalidLap as error:
         return jsonify(code=str(error)), 422
     except RequestEntityTooLarge:
@@ -143,16 +156,36 @@ def _receive(relic):
         return jsonify(code=code), 429
     if code == "queue_full":
         return jsonify(code=code), 503
-    if code == "duplicate_laps":
+    if code in ("duplicate_laps", "retry_conflict"):
         return jsonify(code=code), 409
     return jsonify(code=code, receipt=identifier), 201 if code == "queued" else 200
+
+
+@bp.get(LOGIC + "/review")
+@_reviewer_only
+def logic_review():
+    try:
+        spool = _spool("logic")
+        with spool.locked():
+            records, bad, _ = spool.receipts(int(time.time()))
+        # Records are immutable. Release the intake lock before aggregating.
+        groups = summarize((item["uploader"], json.loads(spool._checked_body(item))) for item in records)
+    except (OSError, ValueError):
+        return jsonify(code="unavailable"), 503
+    query = request.args.get("track", "").strip()[:96]
+    if query:
+        groups = [g for g in groups if query.lower() in str(g["track"]).lower()]
+    size = 50
+    page = min(max(1, request.args.get("page", 1, type=int)), max(1, (len(groups)+size-1)//size))
+    return render_template("ctr_logic_review.html", groups=groups[(page-1)*size:page*size],
+                           page=page, more=len(groups) > page*size, total=len(groups), bad=bad, query=query)
 
 
 @bp.get(RELIC + "/review")
 @_reviewer_only
 def relic_review():
     try:
-        spool = _spool(True)
+        spool = _spool("relic")
         with spool.locked():
             records, bad, _ = spool.receipts(int(time.time()))
             rows = []

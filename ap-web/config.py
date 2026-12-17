@@ -27,6 +27,7 @@ def _bool_env(name: str, default: bool) -> bool:
 #   3. Apply @requires_feature("name") to the relevant route handlers
 #   4. Read via useFeature("name") in the frontend to hide UI surfaces
 FEATURES: dict[str, bool] = {
+    "ctr_logic_reports": _bool_env("FEATURE_CTR_LOGIC_REPORTS", False),
     "ctr_relic_uploads": _bool_env("FEATURE_CTR_RELIC_UPLOADS", False),
     "ctr_lap_uploads": _bool_env("FEATURE_CTR_LAP_UPLOADS", False),
     # Local Archipelago server-side generation, AP server launch/stop, and

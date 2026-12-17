@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CTR pickup review</title>
+  <style>
+    body { font: 1rem/1.5 system-ui,sans-serif; margin: auto; max-width: 76rem; padding: 1rem; color: #172946; background: #f5f7fb }
+    article { border: 1px solid #d5dce7; border-radius: .75rem; background: white; margin: 1rem 0; padding: 1rem; overflow-wrap: anywhere }
+    h2 { font-size: 1.15rem; margin: 0 }
+    .counts { display: flex; flex-wrap: wrap; gap: .75rem; margin: .75rem 0 }
+    .counts div { background: #eef4fa; padding: .5rem; border-radius: .4rem; flex: 1 1 9rem }
+    .counts .flag { background: #ffeccd; color: #743d09 }
+    dd { margin: 0 }
+    summary { cursor: pointer; color: #174e9d }
+    table { white-space: nowrap; border-collapse: collapse; width: 100%; font-size: .9rem }
+    th,td { text-align: left; padding: .4rem; border-bottom: 1px solid #d5dce7 }
+    button,input { font: inherit; max-width: 100% }
+  </style>
+</head>
+<body>
+<main>
+  <h1>CTR pickup review</h1>
+  <p>Private · Last 30 days · {{ total }} location group{{ '' if total == 1 else 's' }}</p>
+  <p>The first two totals count local pickups before server confirmation. The others count player reports.
+     Groups with discrepancies from more installation IDs appear first.
+     Players can reset an ID or share a device. Check each route in game before changing a rule.</p>
+  {% if bad %}<p>{{ bad }} damaged records need attention.</p>{% endif %}
+  <form><label>Track <input name="track" maxlength="96" value="{{ query }}"></label> <button>Filter</button></form>
+  {% for g in groups %}
+    <article>
+      <h2>{{ g.track }} · {{ g.family }} {{ g.ordinal }}</h2>
+      <small>Location {{ g.location }} · Rules {{ g.rules }}{% if g.seat >= 0 %} · Seat {{ g.seat }}{% endif %}
+        · {{ g.revision }}</small>
+      <dl class="counts">
+      {% for label, count, ids in g.totals %}
+        <div{% if count and not loop.first %} class="flag"{% endif %}>
+          <dt>{{ label }}</dt><dd><strong>{{ count }}</strong> · {{ ids }} installation ID{{ '' if ids == 1 else 's' }}</dd>
+        </div>
+      {% endfor %}
+      </dl>
+      <details>
+        <summary>Compare requirements and kart settings</summary>
+        <p>Unknown values appear as −1. Manual reports describe the settings at reporting time.
+           Required Boost shows the room’s Boost requirement. An alternate route may also qualify.
+           Mask indicates whether the item was available.</p>
+        <div style="overflow:auto">
+          <table>
+            <thead><tr><th>Report</th><th>Count</th><th>Logic</th><th>Required Boost</th><th>Received</th><th>Active</th>
+              <th>Speed</th><th>Accel</th><th>Turn</th><th>Racer</th><th>Mode</th><th>Difficulty</th><th>Mask</th></tr></thead>
+            <tbody>
+              {% for d in g.details %}
+                <tr><td>{{ ('Pickup', 'Cannot reach', 'Easier', 'Other')[d.reason] }}</td><td>{{ d.count }}</td>
+                <td>{{ ('Unknown', 'Out', 'In')[d.logic + 1] }}</td><td>{{ d.required }}</td><td>{{ d.boost }}</td>
+                <td>{{ d.active }}</td><td>{{ d.speed }}</td><td>{{ d.accel }}</td><td>{{ d.turn }}</td><td>{{ d.racer }}</td>
+                <td>{{ {-1:'Hub / unknown', 1:'Trophy', 2:'Boss', 3:'Relic', 4:'Crystal', 5:'CTR'}.get(d.mode, d.mode) }}</td>
+                <td>{{ d.difficulty }}</td><td>{{ {0:'Unavailable', 1:'Available'}.get(d.mask, 'Unknown') }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </article>
+  {% else %}
+    <p>No matching pickup reports.</p>
+  {% endfor %}
+  <nav>
+    {% if page > 1 %}<a href="{{ url_for('ctr_lap_uploads.logic_review', track=query, page=page-1) }}">Previous</a>{% endif %}
+    Page {{ page }}
+    {% if more %}<a href="{{ url_for('ctr_lap_uploads.logic_review', track=query, page=page+1) }}">Next</a>{% endif %}
+  </nav>
+</main>
+</body>
+</html>

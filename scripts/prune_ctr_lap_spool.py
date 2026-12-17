@@ -13,13 +13,12 @@ def main():
     try:
         base = LapSpool(config.CTR_LAP_SPOOL, config.CTR_LAP_HMAC_KEY)
         removed, corrupt = base.prune()
-        folder = base.directory / "relic-v1"
-        if folder.is_symlink():
-            raise ValueError("Invalid directory")
-        if folder.exists():
-            n, bad = LapSpool(folder, base.fingerprint("relic", "v1"), relic=True).prune()
-            removed += n
-            corrupt += bad
+        for kind in ("relic", "logic"):
+            child = base.child(kind)
+            if child.directory.exists():
+                n, bad = child.prune()
+                removed += n
+                corrupt += bad
     except (OSError, ValueError):
         print("CTR lap quarantine maintenance unavailable.", file=sys.stderr)
         return 1
