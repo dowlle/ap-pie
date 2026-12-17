@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { load } from "js-yaml";
 import catalogue from "../../src/lib/ctrTracks.json" with {type:"json"};
 
-for (const fixture of ["0.2.4", "0.3.0-beta1", "0.3.0", "shorthand", "second", "legacy", "manual"]) test("CTR pool " + fixture, async ({page}, info) => {
+for (const fixture of ["0.2.4", "0.3.0-beta1", "0.3.0-beta2", "0.3.0-beta3", "0.3.0", "shorthand", "second", "legacy", "manual"]) test("CTR pool " + fixture, async ({page}, info) => {
   const second = fixture === "second";
   const legacy = fixture === "legacy";
   const shorthand = fixture === "shorthand";
@@ -11,7 +11,8 @@ for (const fixture of ["0.2.4", "0.3.0-beta1", "0.3.0", "shorthand", "second", "
   const old = {...catalogue.editions["country-speedway@1.3.0"], revision:"1.0.0"};
   const previous = {...old, files:old.files.map(f => ({...f,sha256:"1".repeat(64)}))};
   const game = "Crash Team Racing";
-  const full = version === "0.3.0" && process.env.CTR_SCHEMA
+  const pool = version === "0.3.0" || version === "0.3.0-beta3";
+  const full = pool && process.env.CTR_SCHEMA
     ? JSON.parse(await readFile(process.env.CTR_SCHEMA,"utf8")) : null;
   const keys = Object.keys(catalogue.defaults).reverse();
   const defaults = (name:string) => shorthand && name === "custom_tracks" ? keys : [];
@@ -44,7 +45,10 @@ for (const fixture of ["0.2.4", "0.3.0-beta1", "0.3.0", "shorthand", "second", "
   await page.getByText(/^Tracks \(\d+\)$/).click({timeout:4000});
   const edit = "Edit track pool";
   await expect(page.locator("fieldset").getByText("custom_tracks",{exact:true}).first()).toBeVisible();
-  if(version !== "0.3.0") return expect(page.getByText(edit)).toHaveCount(0);
+  if (!pool) {
+    if (version.startsWith("0.3.0-beta")) await expect(page.getByText(/require full track entries/)).toBeVisible();
+    return expect(page.getByText(edit)).toHaveCount(0);
+  }
   if (shorthand) {
     await click("Review YAML");
     const pending = page.waitForEvent("download");
