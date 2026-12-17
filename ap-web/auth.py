@@ -296,7 +296,8 @@ def apply_auth_to_app(app):
 
     @app.before_request
     def check_auth():
-        if request.endpoint in {"ctr_lap_uploads.receive", "ctr_lap_uploads.receive_relic"} and request.method == "POST":
+        if request.endpoint in {"ctr_lap_uploads.receive", "ctr_lap_uploads.receive_relic",
+                                "ctr_lap_uploads.receive_logic"} and request.method == "POST":
             return None
         # If OAuth not configured, skip auth entirely
         if not _auth_configured():
@@ -367,7 +368,8 @@ def apply_auth_to_app(app):
         g.user = user
 
         # The quarantine view checks its own owner and named-reviewer allowlist.
-        if request.endpoint in {"ctr_lap_uploads.review", "ctr_lap_uploads.review_item", "ctr_lap_uploads.relic_review"}:
+        if request.endpoint in {"ctr_lap_uploads.review", "ctr_lap_uploads.review_item",
+                                "ctr_lap_uploads.relic_review", "ctr_lap_uploads.logic_review"}:
             return None
 
         # Audit-2026-05-04 #3: enforce is_admin in the middleware itself for
